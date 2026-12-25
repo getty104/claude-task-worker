@@ -282,3 +282,32 @@ test("list-workers prints preset and custom workers and exits 0; load failures e
   assert.equal(await bad.waitForExit(15_000), 1);
   assert.match(bad.stdout() + bad.stderr(), /missing\.ts does not exist/);
 });
+
+for (const [worker, type, trigger] of [
+  ["exec-issue", "issue", "cc-exec-issue"],
+  ["triage-pr", "pr", "cc-triage-scope"],
+]) {
+  test(`${worker}: workers.<name>.targetLabels / excludeLabels を --label / --exclude-label に足して絞り込む`, async () => {
+    const stubs = installCliStubs({ gh: GH_SCENARIO });
+    const handle = await startWorker({
+      worker,
+      workerConfig: { workers: { [worker]: { targetLabels: ["team-a"], excludeLabels: ["wip"] } } },
+      userConfig: { mode: "default" },
+      records: stubs.records,
+      extraArgs: ["--label", "cli-label", "--exclude-label", "cli-exclude"],
+    });
+    try {
+      const isPoll = (r: StubRecord) => r.argv[0] === type && r.argv[1] === "list" && r.argv.includes("--assignee");
+      await handle.waitFor((records) => records.some(isPoll));
+      const argv = stubs.records().find(isPoll)?.argv ?? [];
+      assert.deepEqual(
+        argv.filter((_, i) => argv[i - 1] === "--label"),
+        [trigger, "cli-label", "team-a"],
+      );
+      assert.match(argv[argv.indexOf("--search") + 1], /-label:"cli-exclude" -label:"wip"/);
+    } finally {
+      await handle.cleanup();
+      stubs.cleanup();
+    }
+  });
+}

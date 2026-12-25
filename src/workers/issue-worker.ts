@@ -1,5 +1,5 @@
 import { buildClaudeEnv, buildClaudeExecution } from "../claude-args";
-import { CLOUD_DONE_LABEL, getRemoteEnvId, getWorkerConfig, isCloudWorker } from "../config";
+import { CLOUD_DONE_LABEL, getRemoteEnvId, getWorkerConfig, isCloudWorker, resolveLabelFilters } from "../config";
 import {
   getCurrentUser,
   getRepoInfo,
@@ -26,7 +26,7 @@ import type { WorkerDefinition, WorkerStartOptions } from "./worker-definition";
 // cc-issue-created 再付与 → 再トリアージ、のループに入る。よって除去対象から外す。
 const STICKY_LABELS = ["cc-triage-scope", "cc-issue-created"];
 
-// 起動時の --label を、Issue から作った PR にも付ける（冪等）。失敗は PR 自体を壊さないのでログのみ。
+// 起動時の --label と workers.<name>.targetLabels を、Issue から作った PR にも付ける（冪等）。失敗は PR 自体を壊さないのでログのみ。
 export async function carryLabelFiltersToPr(
   workerName: string,
   prNumber: number,
@@ -63,7 +63,7 @@ export interface IssueWorkerConfig {
     issueNumber: number,
     worktreeId: string,
     output: string,
-    // labelFilters は起動時の --label（＋ projects.<name>.label）。PR 系ワーカーも同じラベルで絞るため、
+    // labelFilters は起動時の --label（＋ projects.<name>.label）＋ workers.<name>.targetLabels。PR 系ワーカーも同じラベルで絞るため、
     // 作成した PR に付け直さないと後続の triage-pr / fix-review-point が拾わなくなる。
     ctx: { cloud: boolean; baseBranch: string; startedAt: number; labelFilters?: string[] },
   ) => Promise<boolean | void>;
@@ -76,7 +76,6 @@ export function createIssuePollingWorker(config: IssueWorkerConfig): WorkerDefin
   const start = async (opts: WorkerStartOptions = {}) => {
     const epicFilters = opts.epicFilters;
     const ownNumberFilters = config.epicFilterTarget === "self" ? opts.epicFilters : undefined;
-    const labelFilters = opts.labelFilters;
     const { owner, name, defaultBranch } = await getRepoInfo();
     const user = await getCurrentUser();
     const { pollingIntervalSeconds, cooldownSeconds } = getWorkerConfig(config.name);
@@ -92,18 +91,18 @@ export function createIssuePollingWorker(config: IssueWorkerConfig): WorkerDefin
       if (isShuttingDown()) return;
       if (cooldownMs > 0 && lastCompletionAt > 0 && Date.now() - lastCompletionAt < cooldownMs) return;
       try {
+        const { labelFilters, excludeLabelFilters } = resolveLabelFilters(config.name, opts);
         const excludeLabels = [
           "cc-in-progress",
           "cc-need-human-check",
           ...(config.excludeLabels ?? []),
-          ...(opts.excludeLabelFilters ?? []),
+          ...excludeLabelFilters,
         ];
         const epicFilter =
           config.epicFilterTarget !== "self" && epicFilters && epicFilters.length > 0
             ? { owner, repo: name, numbers: epicFilters }
             : undefined;
-        const labels =
-          labelFilters && labelFilters.length > 0 ? [...config.triggerLabels, ...labelFilters] : config.triggerLabels;
+        const labels = [...config.triggerLabels, ...labelFilters];
         const { maxConcurrentTasks } = getWorkerConfig(config.name);
         const searchLimit = config.preflight ? PREFLIGHT_SEARCH_LIMIT : maxConcurrentTasks;
         const candidates =
@@ -224,7 +223,7 @@ export function createIssuePollingWorker(config: IssueWorkerConfig): WorkerDefin
                         cloud,
                         baseBranch,
                         startedAt,
-                        labelFilters: labelFilters ?? [],
+                        labelFilters,
                       })) ?? true;
                     if (verified === false) {
                       await notifyTaskFailed(

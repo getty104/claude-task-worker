@@ -672,3 +672,10 @@ test("resolveInheritedRelativePaths makes relative workerFiles absolute and keep
     { workerFiles: [resolve("/conf", "w/a.ts"), "~/b.ts", "/abs/c.ts"] },
   );
 });
+
+test("parseWorkerEntry parses targetLabels / excludeLabels and drops invalid values", (t) => {
+  silenceWarn(t);
+  const parsed = parseWorkerEntry("exec-issue", { targetLabels: [" team-a ", "", 1], excludeLabels: "wip" });
+  assert.deepEqual(parsed?.targetLabels, ["team-a"]);
+  assert.deepEqual(parsed?.excludeLabels, []);
+});

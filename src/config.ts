@@ -35,6 +35,9 @@ export interface WorkerRuntimeConfig {
   maxConcurrentTasks: number;
   // false のワーカーは all / yolo の起動集合から外れ、個別起動では起動時に拒否される。
   enabled: boolean;
+  // このワーカーだけに効く --label / --exclude-label（どちらも AND で足し込む）。定期ワーカーは対象を持たないため無視する。
+  targetLabels?: string[];
+  excludeLabels?: string[];
 }
 
 // Pencil デザイン先行ワークフロー（create-ui-design / apply-ui-design）の設定。
@@ -430,6 +433,12 @@ export function parseWorkerEntry(name: string, val: unknown): WorkerRuntimeConfi
       console.warn(`[config] invalid workers.${name}.enabled: ${String(entry.enabled)}, using default ${base.enabled}`);
     }
   }
+  if ("targetLabels" in entry) {
+    result.targetLabels = parseLabelsEntry(entry.targetLabels, `workers.${name}.targetLabels`);
+  }
+  if ("excludeLabels" in entry) {
+    result.excludeLabels = parseLabelsEntry(entry.excludeLabels, `workers.${name}.excludeLabels`);
+  }
   if ("cloud" in entry) {
     console.warn(
       `[config] workers.${name}.cloud is removed; cloud execution now opts in via the --cloud flag at runtime. This setting is ignored.`,
@@ -497,9 +506,9 @@ export function parseLastRunEntry(val: unknown): LastRunLog {
   return result;
 }
 
-export function parseLabelsEntry(val: unknown): string[] {
+export function parseLabelsEntry(val: unknown, key = "labels"): string[] {
   if (!Array.isArray(val)) {
-    console.warn(`[config] invalid labels: expected array of strings, ignoring`);
+    console.warn(`[config] invalid ${key}: expected array of strings, ignoring`);
     return [];
   }
   const result: string[] = [];
@@ -507,7 +516,7 @@ export function parseLabelsEntry(val: unknown): string[] {
     if (typeof item === "string" && item.trim().length > 0) {
       result.push(item.trim());
     } else {
-      console.warn(`[config] invalid labels entry: ${String(item)}, ignoring`);
+      console.warn(`[config] invalid ${key} entry: ${String(item)}, ignoring`);
     }
   }
   return result;
@@ -727,6 +736,19 @@ export function loadConfig(): Config {
 export function getWorkerConfig(workerName: string): WorkerRuntimeConfig {
   const config = loadConfig();
   return config.workers[workerName] ?? { ...defaultsFor(workerName) };
+}
+
+// 起動時の絞り込み（--label / --exclude-label ＋ config.json の projects.<name>）に、
+// workers.<name>.targetLabels / excludeLabels を足す。
+export function resolveLabelFilters(
+  workerName: string,
+  opts: { labelFilters?: string[]; excludeLabelFilters?: string[] },
+): { labelFilters: string[]; excludeLabelFilters: string[] } {
+  const { targetLabels = [], excludeLabels = [] } = getWorkerConfig(workerName);
+  return {
+    labelFilters: [...new Set([...(opts.labelFilters ?? []), ...targetLabels])],
+    excludeLabelFilters: [...new Set([...(opts.excludeLabelFilters ?? []), ...excludeLabels])],
+  };
 }
 
 // workers.<name>.enabled。設定ファイルが読めない場合は既定（有効）へ倒し、変更前と同じ起動集合を保つ。

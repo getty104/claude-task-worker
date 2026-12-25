@@ -1,5 +1,5 @@
 import { buildClaudeEnv, buildClaudeExecution } from "../claude-args";
-import { CLOUD_DONE_LABEL, getRemoteEnvId, getWorkerConfig, isCloudWorker } from "../config";
+import { CLOUD_DONE_LABEL, getRemoteEnvId, getWorkerConfig, isCloudWorker, resolveLabelFilters } from "../config";
 import {
   type PullRequestWithChecks,
   getCurrentUser,
@@ -60,13 +60,14 @@ export function createPrPollingWorker(config: PrWorkerConfig): WorkerDefinition 
       if (isShuttingDown()) return;
       if (cooldownMs > 0 && lastCompletionAt > 0 && Date.now() - lastCompletionAt < cooldownMs) return;
       try {
+        const { labelFilters, excludeLabelFilters } = resolveLabelFilters(config.name, opts);
         const excludeLabels = [LABEL_IN_PROGRESS, ...(config.excludeLabels ?? [])];
         const candidates = await listPullRequestsWithChecks(
           user,
-          [config.triggerLabel, ...(opts.labelFilters ?? [])],
+          [config.triggerLabel, ...labelFilters],
           excludeLabels,
           undefined,
-          opts.excludeLabelFilters ?? [],
+          excludeLabelFilters,
         );
 
         for (const pr of candidates) {
