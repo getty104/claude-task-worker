@@ -56,6 +56,8 @@ $ARGUMENTS
 | `cooldownSeconds` | `0` | 前回完了からの待機（issue / pr のみ） |
 | `maxConcurrentTasks` | `1` | 同時実行数（issue / pr のみ） |
 | `enabled` | `true` | `false` で `all` / `yolo` から外れ、個別起動も拒否される |
+| `targetLabels` | なし | すべて付いた対象だけに絞る追加ラベル（issue / pr のみ） |
+| `excludeLabels` | なし | 1つでも付いた対象を外す追加ラベル（issue / pr のみ） |
 
 型ごとの追加項目:
 

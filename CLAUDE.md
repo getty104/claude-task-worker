@@ -301,6 +301,10 @@ Resolve の実体は GitHub MCP の `pull_request_review_write`（method: `resol
 - 設定ファイルが読めない場合は `isWorkerEnabled()` が有効側へ倒す（変更前と同じ起動集合を保つ）
 - **`--project`** ではディスパッチャー側で設定を読まない。転送先プロセスが各プロジェクトのディレクトリで通常の起動経路を通るため、プロジェクトごとの `claude-task-worker.json` で判定される
 
+### `workers.<name>.targetLabels` / `excludeLabels`（ワーカー単位のラベル絞り込み）
+
+`--label` / `--exclude-label` のワーカー単位版。`resolveLabelFilters()`（`src/config.ts`）が、起動時の指定（CLI ＋ `config.json` の `projects.<name>`）の後ろへ足し込み、Issue 系・PR 系ワーカーがポーリングのたびに解決する。すべて AND なので、上位の絞り込みを緩めることはない。`targetLabels` は `--label` と同じく `carryLabelFiltersToPr()` で作成した PR にも付ける（全ワーカーに同じ `targetLabels` を書いたとき、ラベルの無い PR を後続の PR 系ワーカーが拾えず止まるのを防ぐ）。
+
 ### `advisor`（アドバイザーモデル）
 
 `config.json` のトップレベル `advisor`（boolean、既定 `false`）で、タスク起動時に claude CLI へ `--advisor <model>` を渡すかを切り替える。`mode` と同じくトップレベル一括（プロジェクト単位・ワーカー単位のオン/オフはできない）で、`isAdvisorEnabled()` がプロセス起動時に一度だけ解決してキャッシュするため、実行中に設定ファイルが書き換わってもワーカー間・タスク間で `--advisor` の有無が揺れない。

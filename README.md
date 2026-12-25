@@ -343,6 +343,10 @@ node plugin/scripts/pen.mjs render design.pen --out out/   # Chrome で描画し
 | `cooldownSeconds` | タスク完了後にポーリングを止める時間（秒）。既定 `0` |
 | `maxConcurrentTasks` | 同時実行できるタスクの最大数。既定 `1` |
 | `enabled` | `false` で無効化する。`all` / `yolo` では起動せず除外したワーカー名を1行ログに出し、個別起動（`claude-task-worker <name>`）ではタスクを起動せず exit 1。既定 `true`（`claude-task-worker.local.json` でも上書きできる） |
+| `targetLabels` | 指定したラベルがすべて付いた Issue・PR だけを対象にする（string[]）。既定は絞り込みなし |
+| `excludeLabels` | 指定したラベルが1つでも付いた Issue・PR を対象から外す（string[]）。既定は除外なし |
+
+`targetLabels` / `excludeLabels` は、ワーカー本来のラベル条件と `--label` / `--exclude-label`（`config.json` の `projects` の指定を含む）で絞った結果を、さらにそのワーカーだけ絞り込む。上位の絞り込みを緩めることはできない。`--label` と同じく、`exec-issue` / `epic-issue` / `create-ui-design` は自分の `targetLabels` を作成した PR にも付ける。定期ワーカーは対象を持たないため無視する。`triage-pr` に `targetLabels` を指定すると、定期ワーカーが作る PR などそのラベルの無い PR はマージされずに残る。
 
 既定値:
 
@@ -363,7 +367,7 @@ node plugin/scripts/pen.mjs render design.pen --out out/   # Chrome で描画し
   "workers": {
     "exec-issue":       { "model": "opus", "cooldownSeconds": 600, "maxConcurrentTasks": 3 },
     "fix-review-point": { "model": "sonnet", "advisorModel": "opus", "maxConcurrentTasks": 2 },
-    "triage-pr":        { "effort": "medium", "pollingIntervalSeconds": 120 }
+    "triage-pr":        { "effort": "medium", "pollingIntervalSeconds": 120, "targetLabels": ["team-a"], "excludeLabels": ["wip"] }
   }
 }
 ```
