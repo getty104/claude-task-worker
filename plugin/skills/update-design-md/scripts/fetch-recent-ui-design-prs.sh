@@ -224,6 +224,8 @@ wait_batch() {
     if ! wait "${PIDS[$i]}"; then
       echo "warning: failed to fetch PR #${PIDS_PR[$i]}" >&2
       FAILED_PRS+=("${PIDS_PR[$i]}")
+      # 整形の jq が落ちると空ファイルが残り、取得成功と数えられてしまう
+      rm -f "$TEMP_DIR/pr_${PIDS_PR[$i]}.json"
     fi
   done
   PIDS=()

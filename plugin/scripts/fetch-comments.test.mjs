@@ -42,12 +42,12 @@ test("fetch-unresolved-comments fails when conversation comments cannot be fetch
 });
 
 // #1 は取得成功、#2 は failing の番号に含まれるときだけ失敗する
-const collection = (failing) => `
+const collection = (failing, labels = '{"nodes":[]}') => `
 if [[ "$*" == *" list "* ]]; then printf '1\\n2\\n'; exit 0; fi
 for n in ${failing}; do [[ "$*" == *"=$n"* ]] && exit 1; done
 page='{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}'
 one='{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"author":{"login":"b"},"body":"c","url":"u","createdAt":"2999-01-01T00:00:00Z","isMinimized":false}]}'
-node='{"number":1,"title":"t","url":"u","state":"OPEN","body":"","labels":{"nodes":[]},"closingIssuesReferences":{"nodes":[]},"comments":'$one',"reviewThreads":'$page',"files":'$page'}'
+node='{"number":1,"title":"t","url":"u","state":"OPEN","body":"","labels":${labels},"author":${labels === "1" ? "1" : "null"},"closingIssuesReferences":{"nodes":[]},"comments":'$one',"reviewThreads":'$page',"files":'$page'}'
 echo '{"data":{"repository":{"issue":'$node',"pullRequest":'$node'}}}'`;
 
 for (const [script, count] of [
@@ -68,5 +68,10 @@ for (const [script, count] of [
     const failed = run(script, collection("1 2"));
     assert.ok(failed.status !== 0 && failed.status !== 3, `status ${failed.status}`);
     assert.equal(failed.stdout, "");
+
+    // 取得は成功しても整形の jq が全件で落ちるケース（空の出力ファイルを成功と数えない）
+    const malformed = run(script, collection("", "1"));
+    assert.equal(malformed.status, 1, malformed.stderr);
+    assert.equal(malformed.stdout, "");
   });
 }

@@ -163,6 +163,8 @@ wait_batch() {
     if ! wait "${PIDS[$i]}"; then
       echo "warning: failed to fetch issue #${PIDS_ISSUE[$i]}" >&2
       FAILED_ISSUES+=("${PIDS_ISSUE[$i]}")
+      # 整形の jq が落ちると空ファイルが残り、取得成功と数えられてしまう
+      rm -f "$TEMP_DIR/issue_${PIDS_ISSUE[$i]}.json"
     fi
   done
   PIDS=()
