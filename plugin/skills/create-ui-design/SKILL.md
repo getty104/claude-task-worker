@@ -21,7 +21,7 @@ UI実装Issue `$0` に対して、実装に先立って Pencil のデザイン�
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 実行モードの制約
 
@@ -42,7 +42,7 @@ UI実装Issue `$0` に対して、実装に先立って Pencil のデザイン�
 
 - `pwd` で `.claude/worktrees/` 配下にいることを確認する。worktree外なら **中断**（デフォルトブランチで作業してはならない）。**ただし起動プロンプトに「このセッションはクラウド実行のため worktree を持たず、cwd はリポジトリルートである」旨の指示がある場合はこの確認をスキップする** — クラウド実行ではワーカーが worktree を作らないため常に worktree 外になる。ガードの目的である「デフォルトブランチで作業しない」は次の確認で担保する。指示が無く worktree 外でもある場合は従来どおり **中断** する（クラウドかもしれないという推測で続行しない）
 - `bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh default-branch` でデフォルトブランチ名を取得し、`git rev-parse --abbrev-ref HEAD` の現在ブランチと比較する。一致する場合は **中断**。デフォルトブランチ名の取得に失敗した場合も **中断** する（fail-safe）
-- `gh issue view $0 --json number,title,body,state,labels,comments` でIssueが `OPEN` であることを確認する（GitHub MCP が使える場合は `issue_read`（method: `get`。コメント取得は `get_comments`）を使う。以下はフォールバック）。CLOSEDなら **中断**
+- `gh issue view $0 --json number,title,body,state,labels,comments` でIssueが `OPEN` であることを確認する。CLOSEDなら **中断**
 - `git status --short` で未コミット変更があれば `git stash push -u -m "create-ui-design auto-stash $0"` で自動退避し、その旨を最終報告に明記する
 
 ### 0-2. 描画環境の確認
@@ -109,7 +109,7 @@ fi
 
 **ブランチ・PRの取得に失敗したら判定を推測で埋めず**、フェーズ0-2と同じ手順で終了する（失敗を「PRなし」と読むと、OPEN のPRのコミットを force push で上書きする）。
 
-> GitHub MCP が使える場合は PR 一覧に `list_pull_requests`（`state: all`、`head` は `<owner>:cc-ui-design-$0`。オーナー名は `gh-compat.sh owner-repo` から取る）を使い、マージ済みは `merged_at` が非null のもの、先端の比較は `head.sha` で行う。以下は MCP 利用不可時のフォールバック。
+> クラウド実行では PR 一覧に `list_pull_requests`（`state: all`、`head` は `<owner>:cc-ui-design-$0`。オーナー名は `gh-compat.sh owner-repo` から取る）を使い、マージ済みは `merged_at` が非null のもの、先端の比較は `head.sha` で行う。
 
 ```bash
 BRANCH="cc-ui-design-$0"
@@ -161,8 +161,6 @@ fi
 
    - 判断理由: <UI変更を伴わないと判断した根拠を1-2行で>
    ```
-
-   > GitHub MCP が使える場合は本文取得に `issue_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
 
    ```bash
    BODY_FILE="$(mktemp -t issue-$0-body-XXXXXX.md)"
@@ -300,7 +298,7 @@ push（またはリモート存在確認）に失敗した場合はエラー出�
 
 ベースブランチは実装PRと揃える（Epic配下のIssueでは、デザインが実装ブランチに存在しない事態を防ぐため）。
 
-`parent` の取得は Issue Dependencies（sub-issue）系のフィールドであり、MCP 側の対応が不定のため `gh-compat.sh issue-parent`（REST優先・失敗時のみ `gh` へフォールバック）を使う。ログインユーザー取得（`gh api user`）は GitHub MCP が使える場合は `get_me` を使う。
+`parent` の取得は Issue Dependencies（sub-issue）系のフィールドであり、MCP 側の対応が不定のため `gh-compat.sh issue-parent`（REST優先・失敗時のみ `gh` へフォールバック）を使う。ログインユーザー取得（`gh api user`）は、クラウド実行では `get_me` を使う。
 
 ```bash
 BASE_BRANCH=""
@@ -354,8 +352,6 @@ EOF
 ラベルは付与しない（`cc-ui-design` はワーカーが `onCompleted` で付与する。`cc-triage-scope` も同様にワーカー側の担当で、`claude-task-worker.json` の `uiDesign.yolo` が `true` の場合のみ付与される）。
 
 ### PR作成の検証
-
-> GitHub MCP が使える場合は `list_pull_requests` を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh pr list --head "cc-ui-design-$0" --state open --json number,url

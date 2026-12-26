@@ -21,7 +21,7 @@ hooks:
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 実行モードの制約
 
@@ -31,7 +31,7 @@ hooks:
 
 ## フェーズ0: 事前チェック
 
-- `gh issue view $0 --json number,title,body,state` でIssueが `OPEN` であることを確認する（GitHub MCP が使える場合は `issue_read`（method: `get`）を使う。以下はフォールバック）。CLOSEDなら **中断**
+- `gh issue view $0 --json number,title,body,state` でIssueが `OPEN` であることを確認する。CLOSEDなら **中断**
 - description（`body`）は後続フェーズで丸ごと保持するため、変数に控えておく
 
 **完了条件**: Issue OPEN、現在の description を取得済み。
@@ -40,7 +40,7 @@ hooks:
 
 ### 1-1. デザインPRの特定
 
-> GitHub MCP が使える場合は `list_pull_requests` を使う（`state` は `all`、`head` は後述のとおり `owner:branch` 形式で渡す）。以下は MCP 利用不可時のフォールバック。
+> クラウド実行では `list_pull_requests` を使う（`state` は `all`、`head` は後述のとおり `owner:branch` 形式で渡す）。
 
 ```bash
 gh pr list --head "cc-ui-design-$0" --state all --json number,url,state,mergedAt
@@ -60,8 +60,6 @@ gh pr list --head "cc-ui-design-$0" --state all --json number,url,state,mergedAt
 - 参照元の `number` と `url` を最終報告と description に使うため保持する
 
 ### 1-2. マージされた成果物のパス取得
-
-> GitHub MCP が使える場合は `pull_request_read`（method: `get_files`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh pr diff <デザインPR番号> --name-only
@@ -107,9 +105,9 @@ gh pr diff <デザインPR番号> --name-only
 
 固定パスは同一Issueへの並行実行で衝突しうるため `mktemp` で一意な一時ファイルを確保する。さらに、本文の取得（`view`）と書き戻し（`edit`）の間に人間または別プロセスが本文を更新している可能性があるため、`edit` 直前に本文を再取得して差分を検証する。
 
-> GitHub MCP が使える場合は、本文取得に `issue_read`（method: `get`）、**本文の書き戻しに `issue_write`（method: `update`）** を使う。`gh issue edit` は GraphQL ミューテーションなので、クラウド実行では 403 になり**この書き戻しだけが落ちる**（読み取りは MCP で通るため、PR特定まで成功したのに description が更新されない失敗の原因になる）。`issue_write` には **`body` だけを渡し、`labels` は渡さない** — 同ツールの `labels` は指定配列で全置換するため、渡すと既存ラベル（`cc-in-progress` 等）を巻き添えで消す。
+> クラウド実行では本文取得に `issue_read`（method: `get`）、**本文の書き戻しに `issue_write`（method: `update`）** を使う。`gh issue edit` は GraphQL ミューテーションなので、クラウド実行では 403 になり**この書き戻しだけが落ちる**（読み取りは MCP で通るため、PR特定まで成功したのに description が更新されない失敗の原因になる）。`issue_write` には **`body` だけを渡し、`labels` は渡さない** — 同ツールの `labels` は指定配列で全置換するため、渡すと既存ラベル（`cc-in-progress` 等）を巻き添えで消す。
 >
-> 以下の bash は MCP 利用不可時のフォールバック。ロスト・アップデート対策の手順（取得 → 組み立て → `edit` 直前に再取得して差分検証 → 変化していれば最新本文を起点に組み立て直して再試行、最大2回）は **MCP 経路でも同じ**で、`gh issue view` を `issue_read`、`gh issue edit` を `issue_write` に読み替えて実施する。
+> ロスト・アップデート対策の手順（取得 → 組み立て → `edit` 直前に再取得して差分検証 → 変化していれば最新本文を起点に組み立て直して再試行、最大2回）は **MCP 経路でも同じ**で、`gh issue view` を `issue_read`、`gh issue edit` を `issue_write` に読み替えて実施する。
 
 ```bash
 BODY_FILE="$(mktemp -t issue-$0-body-XXXXXX.md)"
@@ -147,8 +145,6 @@ fi
 外部変更を検知した場合は、**上書きせず**最新本文を起点に本文を再構築してから書き戻しを再試行する（最大2回まで）。2回目も `LATEST_BODY` が再取得のたびに変化し続ける等で収束しない場合は、更新を諦め、その旨と理由を最終報告に明記して**失敗として終了**する（ワーカー側の `onCompleted` が検出して `cc-need-human-check` に落とす前提）。
 
 ### 2-3. 更新の検証
-
-> GitHub MCP が使える場合は `issue_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh issue view $0 --json body --jq .body | grep -F '## UIデザイン'

@@ -110,19 +110,21 @@ test("SYSTEM_PROMPT_BASE does not assume a specific run mode", () => {
   assert.ok(!SYSTEM_PROMPT_BASE.includes("print"));
 });
 
-test("OPUS_SYSTEM_PROMPT_ADDENDUM curbs the Opus default behaviours", () => {
-  // Opus 5: verbosity, scope creep, over-delegation and over-verification.
+test("OPUS_SYSTEM_PROMPT_ADDENDUM keeps unattended Opus sessions in scope and running to the end", () => {
   assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("依頼されたスコープだけ"));
-  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("埋め草セクション"));
   assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("自分で数回のツール呼び出しで終わる作業は委譲しない"));
   assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("再チェックを目的にサブエージェントを起動しない"));
-  // Opus 5.5: ending the turn with a progress report (end_turn) kills an unattended
-  // `claude -p` / herdr session, so the four early-stop shapes are named explicitly.
-  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("ターンの終え方"));
-  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("次の4種類の終え方をしない"));
+  // Opus 5.6 can treat other agents' warnings as rules and leave work unfinished. The line that
+  // counters this must not loosen the human approval gates.
+  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("規則ではなく確かめるべき情報"));
+  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("cc-need-human-check"));
+  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("cc-release-ready"));
+  // Ending the turn with a progress report kills an unattended `claude -p` / herdr session.
+  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("全ステップを完遂したときか、中断条件に該当したときだけ"));
   assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("次のツール呼び出しと同じメッセージに書いて作業を続ける"));
-  // Opus 5.5 starts quickly; look at the sources the request didn't point to first.
+  // Look at the sources first, but stop reading once the work is decided.
   assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("変更に入る前に"));
+  assert.ok(OPUS_SYSTEM_PROMPT_ADDENDUM.includes("それ以上は読まずに着手する"));
   // Thinking depth is effort's job; never prompt for it (and never ask for raw reasoning).
   for (const banned of ["よく考え", "慎重に考え", "思考過程"]) {
     assert.ok(!OPUS_SYSTEM_PROMPT_ADDENDUM.includes(banned), `addendum must not contain "${banned}"`);
@@ -130,7 +132,7 @@ test("OPUS_SYSTEM_PROMPT_ADDENDUM curbs the Opus default behaviours", () => {
 });
 
 test("isOpusModel matches aliases and full model IDs, case-insensitively", () => {
-  for (const model of ["opus", "Opus", "claude-opus-5", "claude-opus-5[1m]"]) {
+  for (const model of ["opus", "Opus", "claude-opus-5", "claude-opus-5-6[1m]"]) {
     assert.equal(isOpusModel(model), true, `${model} must be treated as opus`);
   }
   for (const model of ["sonnet", "claude-sonnet-5", "haiku", ""]) {
@@ -138,14 +140,14 @@ test("isOpusModel matches aliases and full model IDs, case-insensitively", () =>
   }
 });
 
-test("SONNET_SYSTEM_PROMPT_ADDENDUM counters the Sonnet 5.5 low/medium-effort behaviours", () => {
-  // Checking in before the work is done, skipping verification, and unrequested additions.
+test("SONNET_SYSTEM_PROMPT_ADDENDUM counters early stops, skipped checks and additions", () => {
   assert.ok(SONNET_SYSTEM_PROMPT_ADDENDUM.includes("依頼された作業がすべて終わるまで続ける"));
   assert.ok(SONNET_SYSTEM_PROMPT_ADDENDUM.includes("その変更を実際に通す検証"));
   assert.ok(SONNET_SYSTEM_PROMPT_ADDENDUM.includes("構文チェックだけ"));
   assert.ok(
     SONNET_SYSTEM_PROMPT_ADDENDUM.includes("依頼されていないテスト・ドキュメント・補助ファイル・リファクタを足さない"),
   );
+  assert.ok(SONNET_SYSTEM_PROMPT_ADDENDUM.includes("置いた仮定・検証していないこと"));
   // Never prompt for thinking depth (effort's job) and never curb delegation here (opus-only).
   for (const banned of ["よく考え", "慎重に考え", "思考過程", "委譲しない"]) {
     assert.ok(!SONNET_SYSTEM_PROMPT_ADDENDUM.includes(banned), `addendum must not contain "${banned}"`);
@@ -153,7 +155,7 @@ test("SONNET_SYSTEM_PROMPT_ADDENDUM counters the Sonnet 5.5 low/medium-effort be
 });
 
 test("isSonnetModel matches aliases and full model IDs, case-insensitively", () => {
-  for (const model of ["sonnet", "Sonnet", "claude-sonnet-5", "claude-sonnet-5-5"]) {
+  for (const model of ["sonnet", "Sonnet", "claude-sonnet-5", "claude-sonnet-5-6"]) {
     assert.equal(isSonnetModel(model), true, `${model} must be treated as sonnet`);
   }
   for (const model of ["opus", "claude-opus-5", "haiku", ""]) {

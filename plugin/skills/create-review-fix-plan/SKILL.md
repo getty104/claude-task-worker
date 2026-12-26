@@ -11,13 +11,13 @@ GitHub PRの未解決レビューコメントとCI失敗を分析し、後続ス
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## フェーズ0: 事前チェック
 
 並列で以下を確認する。1つでも失敗したら、その場で原因を解消してから先に進むこと。
 
-- カレントPRの `number` / `state` / `title` / `headRefName` を取得できることを確認する。PR 番号は `bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh pr-for-branch` で確定し（カレントブランチからの導出は MCP に代替が無く、`gh pr view --json number` はクラウドでは 403 になる）、詳細は GitHub MCP の `pull_request_read`（method: `get`）を優先、利用不可なら `gh pr view <番号> --json state,title,headRefName` にフォールバックする。取得できない場合は呼び出し元にエラーを返す
+- カレントPRの `number` / `state` / `title` / `headRefName` を取得できることを確認する。PR 番号は `bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh pr-for-branch` で確定し（カレントブランチからの導出は MCP に代替が無く、`gh pr view --json number` はクラウドでは 403 になる）、詳細は `gh pr view <番号> --json state,title,headRefName` で取る。取得できない場合は呼び出し元にエラーを返す
 - PRの `state` が `OPEN` であることを確認する。`MERGED`/`CLOSED` の場合は呼び出し元にその旨を返して終了
 
 **完了条件**: PRが特定でき、OPEN状態であることが確認できていること。
@@ -28,7 +28,7 @@ GitHub PRの未解決レビューコメントとCI失敗を分析し、後続ス
 
 ### 1-1. レビューコメント・会話コメントの取得
 
-GitHub MCP の `pull_request_read`（method: `get_review_comments`）で未解決レビュースレッド（`unresolved_threads[]`）を取得することを第一手段とする。**`get_review_comments` はレビュースレッド専用で、Conversationタブの会話コメント（`conversation_comments[]`）は返さない**。会話コメントは PR が Issue 番号空間を共有することを利用し、`issue_read`（method: `get_comments`）を別途呼んで取得する。どちらか一方でも利用不可なら以下の共有スクリプトへフォールバックする。
+以下の共有スクリプトは、未解決レビュースレッド（`unresolved_threads[]`）と会話コメント（`conversation_comments[]`）を1回で返す。クラウド実行の場合と、スクリプトが失敗した場合は、`pull_request_read`（method: `get_review_comments`）で取得する。**`get_review_comments` はレビュースレッド専用で、Conversationタブの会話コメント（`conversation_comments[]`）は返さない**。会話コメントは PR が Issue 番号空間を共有することを利用し、`issue_read`（method: `get_comments`）を別途呼んで取得する。
 
 ```bash
 bash ${CLAUDE_SKILL_DIR}/scripts/fetch-unresolved-comments.sh
@@ -59,7 +59,7 @@ MCP経路で取得する場合も、スクリプトが返すJSONと同じ意味�
 
 ### 1-2. PR本文の取得
 
-GitHub MCP の `pull_request_read`（method: `get`）を優先し、利用不可なら以下にフォールバックする。
+クラウド実行では `pull_request_read`（method: `get`）を使う。
 
 ```bash
 gh pr view --json title,body,url
@@ -69,13 +69,13 @@ PRの目的・スコープ・関連Issueを把握し、レビューコメント�
 
 ### 1-3. CIステータスの取得
 
-GitHub MCP の `pull_request_read`（method: `get_status` / `get_check_runs`）を優先し、利用不可なら以下にフォールバックする。
+クラウド実行では `pull_request_read`（method: `get_status` / `get_check_runs`）を使う。
 
 ```bash
 gh pr checks --json state,name,link,workflow
 ```
 
-`state` が `FAILURE` / `STARTUP_FAILURE` のチェックがあれば、各 `link` から `run-id` を抽出して詳細ログを取得する。GitHub MCP の `get_job_logs`（`failed_only: true`）を優先し、利用不可なら以下にフォールバックする。
+`state` が `FAILURE` / `STARTUP_FAILURE` のチェックがあれば、各 `link` から `run-id` を抽出して詳細ログを取得する。クラウド実行では `get_job_logs`（`failed_only: true`）を使う。
 
 ```bash
 gh run view <run-id> --log-failed
@@ -83,7 +83,7 @@ gh run view <run-id> --log-failed
 
 ### 1-4. 関連Issueの要件の取得
 
-1-2 で取得したPR本文から `Closes` / `Fixes` / `Resolves` / `Refs` `#<N>` で参照されているIssue番号を抽出し（複数あれば全件）、各Issueの本文とコメントを取得する。GitHub MCP の `issue_read`（method: `get` / `get_comments`）を優先し、利用不可なら以下にフォールバックする。MCP の `get_comments` はページングAPIなので、`page` / `perPage` を指定して返却件数が `perPage` 未満になるまで次ページを取得する（1ページ目で打ち切ると後続の回答コメントを落とす）。
+1-2 で取得したPR本文から `Closes` / `Fixes` / `Resolves` / `Refs` `#<N>` で参照されているIssue番号を抽出し（複数あれば全件）、各Issueの本文とコメントを取得する。クラウド実行では `issue_read`（method: `get` / `get_comments`）を使う。MCP の `get_comments` はページングAPIなので、`page` / `perPage` を指定して返却件数が `perPage` 未満になるまで次ページを取得する（1ページ目で打ち切ると後続の回答コメントを落とす）。
 
 ```bash
 gh issue view <N> --json body,comments

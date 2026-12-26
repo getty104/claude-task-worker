@@ -6,16 +6,12 @@ PRをマージした、またはクローズする判断に至ったときに読
 
 GitHubの `Closes #<issue番号>` 記法による自動クローズは**デフォルトブランチへのマージ時にのみ**発動する。`cc-epic-<N>` のような非デフォルトブランチへ向いたPRをマージしてもIssueは閉じず、Epic のサブIssueが未完のまま残って `create-epic-pr` の起動条件（全サブIssueのクローズ）が満たされなくなる。そのため、マージ前にベースブランチを控えておき、デフォルトブランチと**一致しない**場合のみ明示的にクローズする。
 
-> GitHub MCP が使える場合は `pull_request_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
-
 ```bash
 BASE_BRANCH=$(gh pr view $0 --json baseRefName -q .baseRefName)
 DEFAULT_BRANCH=$(bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh default-branch)
 ```
 
 マージ成功後、`BASE_BRANCH` が `DEFAULT_BRANCH` と一致する場合はGitHubが自動でクローズするためスキップする。一致しない場合はPR本文から関連Issue番号を抽出し、抽出できたすべての番号を `completed`（実装がEpicブランチへ取り込まれた完了クローズ。マージせずクローズする場合の `not_planned` とは異なる）でクローズする。クローズは `gh issue close`（GraphQL 経由でクラウドセッションのゲートに掛かる）ではなく `gh-compat.sh close-issue` を使う。
-
-> GitHub MCP が使える場合は `pull_request_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh pr view $0 --json body --jq '.body' | grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]+#[0-9]+' | grep -oE '[0-9]+'
@@ -35,10 +31,10 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh close-issue <issue番号> comple
    ```bash
    gh pr close $0 --comment "<クローズ理由。代替PR/Issueがあればそのリンクを含める>"
    ```
-3. 関連Issueを特定する。GitHub MCP が使える場合は `pull_request_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。優先順位:
+3. 関連Issueを特定する。クラウド実行では `pull_request_read`（method: `get`）を使う。優先順位:
    - `gh pr view $0 --json closingIssuesReferences -q '.closingIssuesReferences[].number'`（GitHubが自動認識したリンク）
    - 上記が空の場合は `gh pr view $0 --json body -q '.body'` の本文から `Closes #<n>` / `Fixes #<n>` / `Resolves #<n>` を正規表現で抽出する
-4. 取得した各Issue番号について状態を確認し、`OPEN` の場合のみ以下を実行する。GitHub MCP が使える場合は `issue_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
+4. 取得した各Issue番号について状態を確認し、`OPEN` の場合のみ以下を実行する。クラウド実行では `issue_read`（method: `get`）を使う。
    `gh issue view <n> --json state -q '.state'`
    ```bash
    gh issue comment <n> --body-file - <<EOF

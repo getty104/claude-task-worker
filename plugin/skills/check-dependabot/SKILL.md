@@ -18,7 +18,7 @@ Dependabot PRに対して、依存ライブラリのバージョンアップに�
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 !`git fetch origin "$(bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh default-branch)" >/dev/null 2>&1 || true`
 
@@ -52,8 +52,6 @@ gh pr checkout $ARGUMENTS
 このコマンドが**失敗した場合**（典型例: `fatal: '<branch>' is already used by worktree at ...` — PRブランチが別のworktreeでcheckout中）は、**後続のステップに進まず**、エラー出力をそのまま含めて「判定: エラー」で結果報告を行い終了する。コード修正・push・ラベル操作は行わない（ブロッカー解消後のポーリングで自動的に再実行される）。
 
 ### ステップ1: 対象PR情報の取得
-
-> GitHub MCP が使える場合は `pull_request_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh pr view $ARGUMENTS --json number,title,body,headRefName
@@ -138,8 +136,6 @@ mcp__plugin_claude-task-worker_context7__query-docs
 破壊的変更や非推奨APIがある場合、Grepツールで対象のシンボル・関数・設定名を検索し、使用箇所があるかを確認する。
 
 ### ステップ4: CIステータスの確認
-
-> GitHub MCP が使える場合は `pull_request_read`（method: `get_status` / `get_check_runs`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh pr checks $ARGUMENTS

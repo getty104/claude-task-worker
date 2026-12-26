@@ -99,7 +99,7 @@ test("parseUiDesignEntry falls back to the default for a non-boolean yolo", (t) 
 
 test("every worker defaults to opus with medium effort and no advisor", () => {
   // 全ワーカー opus に統一（手戻り率の実測で opus の方が Issue 1件あたりの合計が安かったため）。
-  // Opus 5.5 の既定は medium で、medium が Opus 5 の high と同等以上。
+  // effort は Opus 5.6 の既定の medium。
   // advisor は main モデル以上の能力が必要なため、opus に opus advisor を付ける意味はなく既定は空文字。
   assert.equal(DEFAULT_WORKER_CONFIG.model, "opus");
   assert.equal(DEFAULT_WORKER_CONFIG.effort, "medium");

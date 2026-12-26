@@ -131,7 +131,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 - **固定するのはガードレールだけ**: 中断条件・ラベル/投稿の取り決め・不可逆操作の条件・スコープ（システムプロンプトの「スキルの手順の読み方」）。それ以外は理由付きの既定として書く
 - **同じ指示を繰り返さない**: 本文で述べたルールを末尾の「注意事項」で言い直さない。システムプロンプト（自律実行・完遂・サブエージェント検証）と重なる内容もスキルに複製しない。`exec-issue` / `fix-review-point` の注意事項は、本文に無い1〜2項目だけに絞った
 - **プログレッシブディスクロージャ**: 条件付きでしか使わない手順は別ファイルへ出し、本文には「いつ読むか」と、常に効かせるガードレールの1行だけを残す。`exec-issue/ui-design.md`（UIデザインを伴うIssue）・`exec-issue/pr-not-created.md`（PR作成失敗時のコメント）・`fix-review-point/linked-issues.md`（関連Issueの連動クローズ）・`triage-created-issue/carve-out.md`（後続Issue起票）・`triage-created-issue/epic-split.md`（Epic化の手順。判定基準は本文に残す）・`references/e2e-tests.md`（両スキル共通のE2E判定）スキル内のファイルは `${CLAUDE_SKILL_DIR}`、スキル間で共有するものは `${CLAUDE_PLUGIN_ROOT}/references/` に置く
-- **スキル間で同じ手順を書き写さない**: 複数スキルが同じ手順を持つと書き写しの差で挙動がずれる。手順の文章は `references/` へ（外部リンクの取得手段＝`references/external-links.md`、定期ワーカーのPR作成＝`references/scheduled-doc-pr.md`）、決まった計算は `gh-compat.sh` のサブコマンドへ（ベースブランチ導出＝`base-branch`）出し、スキルには「何を対象にし、結果をどこへ残すか」だけを書く
+- **スキル間で同じ手順を書き写さない**: 複数スキルが同じ手順を持つと書き写しの差で挙動がずれる。手順の文章は `references/` へ（分析系4スキルのベースブランチ・調査範囲・要件ルールの読み方＝`references/issue-analysis.md`、人へ渡す確認事項の条件と書式＝`references/human-decision-items.md`、外部リンクの取得手段＝`references/external-links.md`、定期ワーカーのPR作成＝`references/scheduled-doc-pr.md`）、決まった計算は `gh-compat.sh` のサブコマンドへ（ベースブランチ導出＝`base-branch`）出し、スキルには「何を対象にし、結果をどこへ残すか」だけを書く
 - **指示同士を衝突させない・対象プロジェクトを決め打ちしない**: エージェントは任意のリポジトリで動くため、特定の技術スタックや層構造を前提にした規則は、合わないプロジェクトで誤った指示になる。`general-purpose-assistant` の常時TDD（「依頼されていないテストを足さない」と衝突していた）と固定の4層アーキテクチャ、`frontend-implementer` の Tailwind / `globals.css` 前提と「指示が無くてもレスポンシブにする」（「ブレークポイント指定がある場合のみ」と衝突していた）、`requirement-todo-organizer` の `design/` 決め打ち（既定は `designs/`）は、「完了条件にテストがあれば先に書く」「周囲のコードに合わせる」へ置き換えた。プリロード済みスキルの規則を本文で言い直さない（`pencil-design-updater` は `edit-pencil-design` の規則の再掲を外し、「1つも省略しない」の指示と理由だけを残した）
 - **エージェントの description に例を書かない**: description は全セッションの Agent ツール一覧に常駐し、`<example>` の会話例は委譲先の選び方を例の形に狭める。「何を担当し、何を担当しないか」を1〜3文で書く
 - **ツールの使い方はツール側に置く**: MCP サーバーが持つインストラクション・ツール説明と同じ内容をシステムプロンプトに重ねない（CodeGraph 節を参照）
@@ -156,7 +156,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 かつては「2ファイル以上・20行超・新規ファイル・探索が必要なら無条件委譲」「直接実装は単一ファイル10行以内など5条件すべてを満たすときだけ」「割れたら委譲」「直接編集が3回に達したら以降すべて委譲」「判定根拠を件ごとに書く自己監査」という3段の判定アルゴリズムを持たせていたが、撤去した。2ファイルに3行ずつの自明な修正まで委譲させられる、3回目以降の小修正がすべて委譲になる、といった形で**閾値が目的（コンテキスト隔離・並列化・専門知識）と無関係な場面でも強制され、速度とコストを落としていた**ため（[プロンプティングのベストプラクティス](https://platform.claude.com/docs/ja/build-with-claude/prompt-engineering/claude-prompting-best-practices)の「サブエージェントのオーケストレーション」も、過剰使用への対処は「正当化される場合とされない場合のガイダンス」であって閾値ではないとしている）。滑り坂ガードは「小さな直接修正を重ねて全体を抱え込んでいると気づいたら残りを委譲へ切り替える」の1行に、自己監査は最終報告の「委譲の内訳」1行に縮めた（委譲の実態を Slack 通知から追える点は維持）。
 
-残しているガードは**委譲の量の制御**（1タスクに1エージェント・**検証目的でサブエージェントを起動しない**）で、Opus 5 が過剰に委譲・過剰に検証する方向へ倒れるのを抑えるもの（同ガイドの「サブエージェントの生成の制御」「タスクのスコープと過剰な検証」）。ファイル編集の `Edit` / `Write` 限定も「基本にする。機械的な一括置換はシェル可、その後 `git diff` で確認」へ緩めた（`git diff` で検証できるため、シェル禁止の根拠だった「差分が検証できない」は成り立たない）。
+残しているガードは**委譲の量の制御**（1タスクに1エージェント・**検証目的でサブエージェントを起動しない**）で、過剰な委譲・過剰な検証を抑えるもの（同ガイドの「サブエージェントの生成の制御」「タスクのスコープと過剰な検証」）。ファイル編集の `Edit` / `Write` 限定も「基本にする。機械的な一括置換はシェル可、その後 `git diff` で確認」へ緩めた（`git diff` で検証できるため、シェル禁止の根拠だった「差分が検証できない」は成り立たない）。
 
 ツール単位の機械的な強制は行っていない。`--disallowedTools` はセッション全体（サブエージェント含む）に効くため `Edit` を落とすと委譲先も動かせず、PreToolUse フックでメイン／サブエージェントを判別できるかは未確認のため。
 
@@ -201,41 +201,41 @@ fork するスキル: `create-pr` / `check-library` / `resolve-pr-comments` / `c
 
 ### Opus 実行スキル/エージェントのプロンプト方針
 
-`WORKER_DEFAULTS`（`src/config.ts`）の **全ワーカー**（`DEFAULT_WORKER_CONFIG` の既定も `opus`）と、`model: opus` のエージェント（`frontend-implementer` / `pencil-design-updater`）・スキル（`resolve-pencil-conflict`）は、[Opus 5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5)と[Opus 5.5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)に合わせて以下を持たせる。Opus 5.5 ガイドは「Opus 5 向けのプロンプトはそのまま妥当な出発点」としているため、Opus 5 向けの調整（冗長化・スコープ拡大・過剰委譲・過剰検証を抑える、**モデルが元からやることを繰り返し指示しない**＝自己修正・再検証の指示を入れない）は維持したまま、5.5 固有の項目（effort・ターンの終え方・着手前の探索）を足している。
+`WORKER_DEFAULTS`（`src/config.ts`）の **全ワーカー**（`DEFAULT_WORKER_CONFIG` の既定も `opus`）と、`model: opus` のエージェント（`frontend-implementer` / `pencil-design-updater`）・スキル（`resolve-pencil-conflict`）は、[Opus 5.6 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6)に合わせる。モデルが元からやること（自己修正・再検証・簡潔な文体）は指示しない。モデルが新しくなったら、追補を足す前に、要らなくなった指示を外せないかを先に見る。
 
-- **effort は `medium`**（opus のワーカー・エージェント・スキルの既定）。Opus 5.5 の既定は `medium` で、Anthropic の実測ではコーディング・ナレッジワーク評価で Opus 5 の `high` と同等以上、かつ少ないステップ・トークンで終わる。同じレベル名でもターンあたりの思考量は Opus 5 より増える（特に `xhigh` / `max`）ため、Opus 5 時代の `high` を持ち越すとターンが長くコストも増えるだけになる。これに合わせて `frontend-implementer` を `high` → `medium`、`pencil-design-updater` を `xhigh` → `high`、`resolve-pencil-conflict` を `high` → `medium` へ1段ずつ下げた。`xhigh` / `max` は品質向上を実測できた作業にだけ使う（同ガイド）。思考量を増やしたい場合はプロンプトで「よく考えて」と書くのではなく `claude-task-worker.json` の `workers.<name>.effort` を上げる（プロンプトの指示より確実、と同ガイド）。`src/config.test.ts` の「every worker defaults to opus with medium effort and no advisor」で固定してある
-- **ターンの終え方**: Opus 5.5 は長いタスクで途中経過を報告するためにツール呼び出しを含まないメッセージでターンを閉じることがある（`end_turn`）。`claude -p` / herdr のタスクタブには続きを促す人がいないため、そこで処理が打ち切られる（同期実行ガードが防ごうとしている「未完のまま exit 0」そのもの）。同ガイドは「避けてほしい早期終了の種類を名指しする」指示に反応が良いとしているため、`OPUS_SYSTEM_PROMPT_ADDENDUM` に4種類（次の一手を告げるだけの要約・続行の確認・自分で決められる選択肢の列挙・区切りが良いからという中間報告）を列挙し、状況メモは次のツール呼び出しと同じメッセージに書いて続けること、ターンを終えてよいのは全ステップ完遂か定義済みの中断条件だけであること、破壊的操作で迷ったら確認を求めて止まるのではなく実行しない側を選んで残りを進めることを規定している。基底プロンプトの「全ステップを完遂してから終了する」の具体化であり、原則の追加ではない
-- **着手前の探索**: Opus 5.5 は素早く着手するため、緩く指定されたタスクでは依頼が明示していない情報源を見ずに動き始めがち。同追補に「変更に入る前に、結論を左右しうる情報源（Issue/PR コメント・関連 Issue/PR・`docs/`・`.claude/requirements/`・`CODING_GUIDELINES.md`・リンク先の仕様）を見てから着手する」の1行を置く（分析系スキルの「外部リンクの参照」節のセッション単位版）
+- **effort は `medium`**（opus のワーカー・スキルの既定。Opus 5.6 の既定でもある）。`xhigh` / `max` は品質向上を実測できた作業にだけ使う。思考量を増やしたい場合はプロンプトで「よく考えて」と書くのではなく `claude-task-worker.json` の `workers.<name>.effort` を上げる。`src/config.test.ts` の「every worker defaults to opus with medium effort and no advisor」で固定してある
+- **ターンの終え方**: ツール呼び出しを含まないメッセージを出すとターンが終わる。`claude -p` / herdr のタスクタブには続きを促す人がいないため、途中報告で終えると処理がそこで打ち切られる（同期実行ガードが防ごうとしている「未完のまま exit 0」）。`OPUS_SYSTEM_PROMPT_ADDENDUM` で、終えてよいのは全ステップの完遂か中断条件に該当したときだけ、途中経過は次のツール呼び出しと同じメッセージに書く、と規定している
+- **他のエージェントの警告は規則ではなく情報**: Opus 5.6 は以前より慎重で、他のエージェントの警告や過去の計画を規則と受け取り、作業を未完で残すことがある。同追補は「確かめて問題が無ければ依頼を最後まで進める」とし、同じ段落で**中断条件・ラベルの取り決め・人の承認を待つ手順（`cc-need-human-check` / `cc-release-ready`）は常に守る**と書く。片方だけを残すと、警告を無視する指示として人のゲートまで緩むため、2文は必ずセットで置く（`src/claude-args.test.ts` で固定）
+- **着手前の探索**: 変更に入る前に結論を左右しうる情報源（Issue/PR コメント・関連 Issue/PR・`docs/`・`.claude/requirements/`・`CODING_GUIDELINES.md`・リンク先の仕様）を見る。Opus 5.6 は必要以上に読み続けることがあるため、「やることが決まったら、それ以上は読まずに着手する」を対で置く
 
 - **スコープの規律**: 依頼された範囲だけを実装/回答/分解し、気づいた別の改善は成果物に混ぜず報告へ1行で挙げる。依頼が誤っていると考える場合も、指摘を1-2行添えたうえで依頼どおりのスコープで完遂する（黙って縮小・拡大・別物への置き換えをしない）。Issue description・TODOリスト・`.pen` は後段の実装スコープそのものになるため、ここが膨らむと実装まで膨らむ
-- **成果物の分量**: Issueコメント・PR body・description・最終報告は「必要な実質だけ」。同じ内容の言い換え・埋め草セクション・該当なしの節を書かない。最終報告は結論（何をしたか／どこで止まったか）から書く。Opus 5 はディスクに書くドキュメントも会話も既定で長いため、明示的な分量指示が必要
+- **成果物の分量**: Issue・PR・レポートには読み手に必要なことだけを書き、最終報告は結論（何をしたか／どこで止まったか）から書く。Opus 5.6 は元から簡潔なので、文体の細かい指示は置かない
 - **委譲の量**: 前節「実装のサブエージェント委譲」のとおり、1タスク1エージェント・検証目的の起動禁止・並列は独立タスクのみ
 - **反復の上限**: ビジュアル一致の詰め（`frontend-implementer` の最大10往復、`pencil-design-updater` の最大5往復／再実行最大3回）に上限を設け、残差分は理由付きで報告して完了させる。「完全に一致するまで」だけを指示すると収束しないケースで無限に詰め続ける
 - **サブエージェントは人に質問できない**: `frontend-implementer` / `pencil-design-updater` は自動起動セッションから呼ばれるため、旧文面の「ユーザーに質問する／案内する／確認を求める」を「自力で既定値を選び根拠を報告する」「事実と残課題を報告して終了する」へ置き換えてある（応答するユーザーが常駐しないため、質問して止まると呼び出し元が空の成果を受け取る）
 
-これらのうち「スコープ」「成果物の分量」「委譲の量」「過剰検証の抑止」「ターンの終え方」「着手前の探索」は、スキル/エージェント本文に加えて（または本文には置かず） **`src/claude-args.ts` の `OPUS_SYSTEM_PROMPT_ADDENDUM`（opus 実行時のみ注入）に置いてある**（下記「モデル別システムプロンプト」参照）。スキル本文はそのスキルの局所的な規定であり、セッションを跨いだ挙動やサブエージェントには届かないため。「よく考えてから答える」類の思考指示と、推論過程をそのまま書き出させる指示はどこにも置かない（前者は effort が決めるもので遅くなるだけ、後者は `reasoning_extraction` で拒否されうる。報告に要るのは判断の要約だけ）。
+これらのうち「スコープ」「成果物の分量」「委譲の量」「過剰検証の抑止」「ターンの終え方」「他のエージェントの警告」「着手前の探索」は **`src/claude-args.ts` の `OPUS_SYSTEM_PROMPT_ADDENDUM`（opus 実行時のみ注入）に置いてある**（下記「モデル別システムプロンプト」参照）。スキル本文には、そのスキルに固有の規定だけを書く。「よく考えてから答える」類の思考指示と、推論過程をそのまま書き出させる指示はどこにも置かない（前者は effort が決めるもので遅くなるだけ、後者は拒否されうる。報告に要るのは判断の要約だけ）。
 
 #### モデル別システムプロンプト（`systemPromptFor()`）
 
 `--append-system-prompt-file` で注入する本文は「全モデル共通の基底 ＋ モデル系統別の追補（opus / sonnet）」の2段構成（`src/claude-args.ts`）。
 
 - **`SYSTEM_PROMPT_BASE`**: 従来の `SYSTEM_PROMPT`（自律実行原則・サブエージェント原則・CodeGraph 優先）。全モデルに注入する
-- **`OPUS_SYSTEM_PROMPT_ADDENDUM`**: opus のときだけ基底の末尾に連結する。内容は Opus 5 の既定挙動（冗長化・スコープ拡大・過剰委譲・過剰検証）への逆張り 4 点に、Opus 5.5 向けの「ターンの終え方（4種類の早期終了の名指し）」「着手前の探索」を足した3節構成（前節参照）
-- **`SONNET_SYSTEM_PROMPT_ADDENDUM`**: sonnet のときだけ基底の末尾に連結する。内容は Sonnet 5.5 の `low` / `medium` で出る「途中確認のために止まる」「変更の検証を省く」への対処と、「依頼されていないテスト・ドキュメント・補助ファイルを足す」の名指し禁止の3点（次節参照）。opus 追補とは**方向が逆**で、委譲や検証を抑える文言は入れない
+- **`OPUS_SYSTEM_PROMPT_ADDENDUM`**: opus のときだけ基底の末尾に連結する。範囲と分量・他のエージェントの警告の扱い・委譲の量・ターンの終え方の4段落（前節参照）
+- **`SONNET_SYSTEM_PROMPT_ADDENDUM`**: sonnet のときだけ基底の末尾に連結する。途中で止まらない（迷ったら最も妥当な選択肢を選び、何を選んだかを報告する）・依頼されていないものを足さない・変更を実際に通す検証をする・最終報告に仮定と未検証を書く、の4点（次節参照）。委譲や検証を抑える文言は入れない
 - **`systemPromptFor(model)`**: 上記の組み立て。`isOpusModel(model)` / `isSonnetModel(model)` は `model` を小文字化した**部分一致**で判定する（`claude-task-worker.json` の `workers.<name>.model` はエイリアス `opus` でもフルID `claude-opus-5` でも指定できるため）。opus を先に判定し、どちらでもない値（haiku・未知のID）は基底のみへ倒す。`systemPromptVariant(model)` がファイル名用に `opus` / `sonnet` / `default` を返す
 
-かつては sonnet 側に追補を持たせていなかった（opus 追補が Opus 固有の挙動への逆張りで、sonnet には逆方向の指示が要るため）。Sonnet 5.5 のガイドで逆方向の指示が具体化され、かつ sonnet ワーカーの effort を `medium` へ下げてその症状（途中確認で止まる）が出る条件に入ったため、sonnet 用の追補を足した。
 
 書き出しファイルは `append-system-prompt-<pid>-<variant>.txt`（`variant` は `opus` / `sonnet` / `default`）。**バリアントをファイル名に含めるのは必須**で、共有パスにすると `all` / `--project` 実行で opus と sonnet のワーカーが同一プロセス内で並走した際、後から起動した側の書き込みが先の内容を上書きしてしまう（claude はプロセス起動時にこのファイルを読むため、取り違えた原則が注入される）。
 
 ### Sonnet 実行スキル/エージェントのプロンプト方針
 
-`model: sonnet` のエージェント（`general-purpose-assistant`）と `model: sonnet` の補助スキル（`create-pr` / `commit-push`。いずれも `context: fork` 併記で実際に sonnet で走る）は（ワーカーは全て opus。`claude-task-worker.json` で `workers.<name>.model` を sonnet へ下げた場合も同じ）、[Sonnet 5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5)と[Sonnet 5.5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5)に合わせて以下を持たせる。opus 側の調整（冗長化・スコープ拡大・過剰委譲の抑制）とは**方向が違う**点に注意（Sonnet は指示をより文字通りに解釈し、低 effort ではスコープを求められた範囲に限定するため、抑制ではなく「基準の具体化」と「必要な深さの確保」が要る）。Sonnet 5.5 ガイドも「Sonnet 5 向けのプロンプトはそのまま妥当な出発点」としているため、Sonnet 5 向けの項目は維持し、5.5 固有の項目（effort・途中確認・検証・スコープ外の追加）を足している。
+`model: sonnet` のエージェント（`general-purpose-assistant`）と `model: sonnet` の補助スキル（`create-pr` / `commit-push`。いずれも `context: fork` 併記で実際に sonnet で走る）は（ワーカーは全て opus。`claude-task-worker.json` で `workers.<name>.model` を sonnet へ下げた場合も同じ）、[Sonnet 5.6 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6)に合わせて以下を持たせる。opus 側の調整とは**方向が違う**点に注意（Sonnet は指示をより文字通りに解釈するため、「基準の具体化」と「必要な深さの確保」が要る）。
 
-- **effort**: `commit-push` / `create-pr` は `medium`。`general-purpose-assistant` は定義に effort を持たず呼び出し元が指定する（後述「汎用サブエージェントの effort は呼び出し元が決める」）。ワーカーを sonnet へ下げる場合は Sonnet 5.5 ガイドどおり、仕様が確定したタスクは `medium`、難しい・長いタスクは `high` から始める。Sonnet 5.5 はレベルが再較正されていて Sonnet 5 の同名レベルと思考量が一致しないため、観測に基づかずに `xhigh` / `max` へ上げない
-- **途中確認で止まらせない**: Sonnet 5.5 は `low` / `medium` の長いエージェント的タスクで、計画の確認・自分で答えられる質問・多段タスクの一部を終えた時点での「続けるか」のために止まることがある。無人のワーカー実行ではそこで処理が打ち切られるため、`SONNET_SYSTEM_PROMPT_ADDENDUM` と `general-purpose-assistant` / `lightweight-assistant`（現 haiku。同じ文言が Haiku 5.5 ガイドの早期停止対策でもある）の本文に「完了条件を満たすまで続ける。止まるのは中断条件／差し戻し基準に該当したときだけ」を置く（ガイドの "Keep working until everything the user asked for is done" 相当）
-- **変更の検証を省かせない**: Sonnet 5.5 は `low` で「依存が入っていないからテストを飛ばす」「構文チェックだけで完了にする」ことがある。同追補と両エージェントの品質チェック項目に、ガイドの "Verification on coding tasks" 段落相当（変更を実際に通す検証を実行する・構文チェックや起動に失敗したチェックは数えない・足りないのが宣言済み依存だけならロックファイルで入れる・どの検証も実行できないときだけその旨を報告する）を置く
-- **スコープ外の追加を名指しで禁じる**: Sonnet 5.5 は依頼されていないテスト・ドキュメント・補助ファイルを全 effort で足す（高いほど増える）。指示を文字どおりに読むモデルなので「周辺の改善をしない」では足りず、同追補と両エージェントの本文で種類を名指しする。`create-review-fix-plan`（現在は fork せず呼び出し元 `fix-review-point` のモデル＝opus で走る）には「プランを返して終える（修正・コミット・返信はしない）」を置き、開かれた依頼で作り始める挙動（ガイドの "Open-ended requests"）を塞ぐ
+- **effort**: `commit-push` / `create-pr` は `medium`（Sonnet 5.6 の既定）。`general-purpose-assistant` は定義に effort を持たず呼び出し元が指定する（後述「汎用サブエージェントの effort は呼び出し元が決める」）。足りなければ `high`、次に `xhigh` を試し、`max` は最後にする
+- **途中確認で止まらせない**: 計画の確認や「続けるか」のために止まると、無人のワーカー実行ではそこで処理が打ち切られる。`SONNET_SYSTEM_PROMPT_ADDENDUM` と `general-purpose-assistant` / `lightweight-assistant`（haiku。Haiku 5.5 ガイドの早期停止対策も兼ねる）の本文に「完了条件を満たすまで続ける。止まるのは中断条件／差し戻し基準に該当したときだけ」を置く
+- **変更の検証を省かせない**: 同追補と両エージェントの品質チェック項目に、変更を実際に通す検証を実行する・構文チェックや起動に失敗したチェックは数えない・足りないのが宣言済み依存だけならロックファイルで入れる、を置く。検証していないことは最終報告に書かせる
+- **スコープ外の追加を名指しで禁じる**: 指示を文字どおりに読むモデルなので「周辺の改善をしない」では足りず、同追補と両エージェントの本文でテスト・ドキュメント・補助ファイルと種類を名指しする。`create-review-fix-plan`（fork せず呼び出し元 `fix-review-point` のモデル＝opus で走る）には「プランを返して終える（修正・コミット・返信はしない）」を置く
 
 - **定性的な軽重で切らせない**: 「重要な」「軽微な」といった主観語で判定を分けると、Sonnet 5 はその基準に忠実に従って報告・対応を落とす。判定は具体的な基準線で書く。`triage-pr` の二分判定は「不正な動作・テスト失敗・誤解を招く結果・将来の障害につながる設計上の穴を引き起こしうる指摘はすべて対応すべき」「対応不要に落とすのは列挙6項目に具体的に該当する場合のみ」に書き換えてある（旧「非クリティカルパスへの指摘＝対応不要」は、マージゲートである本スキルで取りこぼすと誰も直さないまま PR がマージされるため撤去）
 - **例示リストには判定基準を併記する**: Sonnet 5 は列挙されていないケースへ指示を暗黙に一般化しない。「例であり網羅ではない」だけでは列挙外のシグナルを取りこぼすため、`triage-created-issue` のパターンA（人間確認シグナル・確認事項の個別評価）には**リストの当てはめではなく満たすべき基準**を1行で明記してある
@@ -247,7 +247,7 @@ fork するスキル: `create-pr` / `check-library` / `resolve-pr-comments` / `c
 
 上記のうち `triage-pr` のスキル本文の調整は、**同ワーカーを opus に据え置いた後もそのまま残してある**。「主観語で判定を分けない」「例示リストに判定基準を併記する」はモデルに依らず判定を安定させる書き方であり、`model` を `sonnet` へ下げ直した場合にも効き続ける必要があるため。
 
-effort を上げる場合は `claude-task-worker.json` の `workers.<name>.effort` で指定する。プロンプト側で深く考えさせようとしても効かない（Sonnet 5.5 ガイド: 思考量はプロンプトでは確実に減らせず、effort が主な制御）ため、「よく考えて」類の文言はどこにも置かない。
+effort を上げる場合は `claude-task-worker.json` の `workers.<name>.effort` で指定する。プロンプト側で深く考えさせようとしても効かない（思考量の主な制御は effort）ため、「よく考えて」類の文言はどこにも置かない。
 
 ### Haiku 実行スキル/エージェントの選定
 
@@ -256,7 +256,7 @@ effort を上げる場合は `claude-task-worker.json` の `workers.<name>.effor
 - **fork スキル（`check-library` / `resolve-pr-comments`）の effort は `medium`**（low にしない）。同ガイドは `low` × 長いエージェントプロンプト（Claude Code の system prompt はこれに当たる）で「検索をスキップする・早期停止して差し戻す・チェックを省く」と明記しており、`medium` で早期停止がおよそ半減する。haiku の `medium` でも sonnet の `low` より単価は下がる
 - **`explore-agent` も haiku**。読み取り専用の所在特定で、深さは呼び出し元が effort（調査が複数段に及ぶなら `high`）と徹底度で上げる。取りこぼしは下流で気づけないため、`low` は所在を1か所確かめるだけの呼び出しに限る
 - **haiku へ下げないもの**: `commit-push`（squash・履歴の再構成・force push という破壊的操作の判断を含む）、`create-pr`（PR本文の質がレビューと `triage-pr` の判断材料になる）、`general-purpose-assistant` / `create-review-fix-plan` / ワーカー全般（長いエージェント的タスク、または誤りが下流の手戻りに直結する）。opus の割り当ては前節までの根拠のまま変えていない
-- 早期停止・検証省略の対策文言（ガイドの "Keep working until …" / "When you change code …"）は `lightweight-assistant` の本文に既にある（Sonnet 5.5 対策と同一文言）。`systemPromptFor()` は haiku に追補を足さないが、haiku で走るのはサブエージェント／fork スキルだけで `--append-system-prompt-file` は届かないため影響しない（ワーカーの `model` を haiku にする場合は基底のみになる点に注意）
+- 早期停止・検証省略の対策文言は `lightweight-assistant` の本文に既にある。`systemPromptFor()` は haiku に追補を足さないが、haiku で走るのはサブエージェント／fork スキルだけで `--append-system-prompt-file` は届かないため影響しない（ワーカーの `model` を haiku にする場合は基底のみになる点に注意）
 
 ### 汎用サブエージェントの effort は呼び出し元が決める
 
@@ -590,7 +590,8 @@ herdr は `workspace close` の際、**閉じたワークスペースがフォ�
 | exec-issue | `cc-exec-issue` | `cc-in-progress` 除去 |
 | fix-review-point | `cc-fix-onetime` | `cc-in-progress` 除去、`cc-fix-onetime` 除去 |
 | create-issue | `cc-triage-scope`（Open な blockedBy を持たない場合のみ） | Issue クローズ |
-| update-issue | `cc-update-issue` | `@author Updated` コメント投稿 |
+| answer-issue-questions | `cc-answer-issue-questions` | `cc-in-progress` 除去（回答の投稿と description への反映はスキルが同じセッションで行う） |
+| update-issue | `cc-update-issue` | `cc-in-progress` 除去 |
 | create-ui-design | `cc-create-ui-design` | PR に `cc-ui-design` + `cc-triage-scope`、Issue に `cc-ui-design-pr-created` を付与 |
 | apply-ui-design | `cc-ui-design-pr-created` | Issue に `cc-ui-design-ready` + `cc-exec-issue` を付与 |
 
@@ -679,16 +680,17 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 - `apply-ui-design` の `preflight` はデザインPRが `MERGED` のときだけ `proceed`、`OPEN` なら `skip`（マージ待ち）、未マージクローズ・PR不在は `cc-need-human-check` を付与して `skip`。同ラベルは `issue-worker.ts` の共通除外ラベルなので無限リトライしない
 - `exec-issue` は `cc-ui-design-ready` が付いているのに description に `## UIデザイン` セクションが無い状態を検出したら、**デザインなしで実装せず** `cc-need-human-check` に落とす。復旧はデザイン参照を自動で再生成する場合、`cc-need-human-check` と `cc-ui-design-ready` を外して `cc-ui-design-pr-created` を付け直せば `apply-ui-design` が description を再生成する。`cc-need-human-check` を外さずに `cc-ui-design-pr-created` だけ付け直しても、同ラベルは `issue-worker.ts` の共通除外ラベルのため `apply-ui-design` のポーリング候補から外れたままになり再実行されない
 
-### 確認事項の二段エスカレーション（`triage-created-issue` → `answer-issue-questions` → `cc-need-human-check`）
+### 確認事項の扱い（調査した側が、人へ渡すかまで決める）
 
-未回答の確認事項をどこで処理するかの契約。`triage-created-issue` は確認事項の調査（コード探索・ドキュメント精査・外部リンク参照）を一切行わないため、**「`gh` で判断できない＝人間判断が必要」ではない**。この同一視をしていたため、実運用では調査すれば決まる項目まで `cc-need-human-check` に落ち、着手が人待ちで止まっていた。
+分析系4スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions`）は、調査を終えた時点で残った論点を「自分で決めるもの」と「人へ渡すもの」に分ける。条件・範囲の問い・書式は `plugin/references/human-decision-items.md` の1ファイルに置く。
 
-- **一次トリアージ（`triage-created-issue`）**: 未回答の確認事項があれば内容を問わず `cc-answer-issue-questions` へ委任する（パターンC）。`cc-need-human-check`（パターンA）に落ちるのは、(1) 確認事項とは独立に Issue 全体の扱いが決まらない・人間同士の議論が未決着（経路1）、(2) `answer-issue-questions` が回答を試みてなお解消できなかったと**痕跡で確認できる**場合（経路2）に限る
-- **回答（`answer-issue-questions`）**: コメント最終行だけでなく **description 内の確認事項も回答対象**にする（`## 確認事項` セクション、「確認したいこと」「要確認」「TBD」等。実装プラン中の作業手順は対象外）。回答は常にコメントへ書き、description は編集しない（反映は `update-issue` の責務）
-- **引き渡しマーカー**: 調査を尽くしても事実で決まらない項目だけを、回答コメント末尾の固定セクション `## 人間判断が必要な確認事項（自動回答不能）` に列挙する。**このセクションの有無だけが `cc-need-human-check` の根拠**であり、0件ならセクションごと省略する（空セクション・「該当なし」も人の手を止めるため禁止）。セクション名は文字列一致で検出するため変更不可。判定基準は「実際に調査済み」「Issue本文の確定方針でも決まらない」「選好・優先度・不可逆な選択に依存する」の3条件をすべて満たすこと
-- **範囲の問いは依頼者の文でしか決着させない**: 依頼者の原文が列挙した項目を含めるか・「など」「すべて」等の及ぶ先・対象範囲（画面・データ・状態）は、依頼者が書いた文（起票文・`依頼内容` ブロックの原文・逐語引用・人のコメント）で決まらなければ引き渡しマーカーへ出す。AI のスキル（`create-issue` / `create-issue-from-issue-number` / `update-issue` / explore-agent の再分析）や外部の起票ジョブが書いた要件・実装プラン・既定案は仮置きで根拠にしない（AI が要約時に狭めた範囲が、依頼者の確認なしに推奨案として確定していたため）。原文が取得できないときも同様。どれを選んでも依頼者の範囲を満たす実装手段の問いは従来どおり推奨案で決着させる
-- **ループ防止**: `update-issue` は同セクションに列挙済みの項目を `confirmation_items` として再掲しない。`triage-created-issue` 側でも、実質同一の問いが再掲されていたら「未回答の新規項目」ではなく引き渡し済み（経路2の対象）として扱う。両側に置いているのは、回答不能 → 確認事項として再掲 → 再委任の往復を片側の実装漏れで作らないため
-- 委任 → `cc-update-issue` → `update-issue` → 再トリアージ、で往復は1回で決着する
+- **引き渡しマーカー**: 人へ渡す項目は、固定セクション `## 人間判断が必要な確認事項（自動回答不能）` のコメントに載せる。`triage-created-issue` は、このセクションに未回答の項目があれば調査へ回さず `cc-need-human-check` を付ける（パターンA経路2）。見出しは文字列一致で検出するため変更不可。0件ならセクションごと省略する
+- **かつては `answer-issue-questions` だけがマーカーを書けた**ため、作成・更新時の調査で人の判断が要ると分かった項目も、もう1セッションかけて同じ調査をしてから人へ渡っていた。調査した側が直接渡すことで、この1往復を省いている
+- **`cc-answer-issue-questions` に回すのは、まだ調査されていない確認事項だけ**（人が起票文やコメントに書いた質問など。パターンC）。トリアージは調査をしないので、人の判断が要りそうに見えてもそこで止めない
+- **`answer-issue-questions` は回答と description への反映を1セッションで行う**: 調査 → `## 回答` をコメント → `post-issue-body`（`mode=edit`）で反映。かつては完了後に `cc-update-issue` を付けて `update-issue` が同じ Issue を読み直していた。反映まで届かずに終わった場合は、次のトリアージが未反映を検出して `cc-update-issue` を付ける（パターンD）。`yolo` 以外ではトリアージが走らないので、人が `cc-update-issue` を付ける
+- **`update-issue` は人のコメントの反映用に残す**
+- **範囲の問いは依頼者の文でしか決着させない**: 依頼者の原文が列挙した項目を含めるか・「など」「すべて」等の及ぶ先・対象範囲は、依頼者が書いた文か人のコメントで決まらなければ人へ渡す。AI のスキルや外部の起票ジョブが書いた要件・実装プラン・既定案は根拠にしない（AI が要約時に狭めた範囲が、依頼者の確認なしに確定していたため）
+- **ループ防止**: マーカーに載っている問いは載せ直さない。トリアージ側も、内容が同じ問いは表現が違っても引き渡し済みとして扱う
 
 ### 定期ワーカー（`createScheduledWorker`）
 
@@ -733,9 +735,9 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 
 ### 外部リンクの参照（分析系スキルの調査範囲）
 
-`create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` の調査範囲は `gh` とローカルファイルで閉じない。Issue本文・コメント・`docs/`・README・`.claude/requirements/`・コード内コメントに貼られた URL の先（仕様書・API仕様・ライブラリ公式ドキュメント・別リポジトリのIssue/PR・Figma）に答えがある論点を、リンク先を読まずに「不明」「確認事項」へ倒すと、リンク先に書いてある答えを人へ差し戻すことになる（確認事項コメントは `cc-answer-issue-questions` の回答待ちを発生させ、着手が止まる）。
+`create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions` の調査範囲は `gh` とローカルファイルで閉じない。Issue本文・コメント・`docs/`・README・`.claude/requirements/`・コード内コメントに貼られた URL の先（仕様書・API仕様・ライブラリ公式ドキュメント・別リポジトリのIssue/PR・Figma）に答えがある論点を、リンク先を読まずに「不明」「確認事項」へ倒すと、リンク先に書いてある答えを人へ差し戻すことになる（確認事項コメントは `cc-answer-issue-questions` の回答待ちを発生させ、着手が止まる）。
 
-3スキル共通で「外部リンクの参照」節を持ち、規定は同じ: **収集 → 結論を左右するものだけに絞る → 種類別の手段（一般URLは `WebFetch`、ライブラリ公式ドキュメントは `check-library`（context7 MCP）、GitHubのURLは `gh` の各 view、Figma は Figma MCP、リンク切れは `WebSearch`）→ 辿るのは1段まで → 使ったURLと要点を「参照情報」／回答の「根拠」に残す → 取得不能なら推測で埋めず理由を明記**。確認事項の取捨選択にも「リンク先を読めば一意に決まる論点は外す」を入れてある。
+規定は `references/external-links.md` に置き、4スキルは `references/issue-analysis.md` 経由で読む: **収集 → 結論を左右するものだけに絞る → 種類別の手段（一般URLは `WebFetch`、ライブラリ公式ドキュメントは `check-library`（context7 MCP）、GitHubのURLは `gh` の各 view、Figma は Figma MCP、リンク切れは `WebSearch`）→ 辿るのは1段まで → 使ったURLと要点を「参照情報」／回答の「根拠」に残す → 取得不能なら推測で埋めず理由を明記**。確認事項の取捨選択にも「リンク先を読めば一意に決まる論点は外す」を入れてある。
 
 `explore-agent` 側にも同じ方針をステップ4.5として置いている。同エージェントの「一切の変更を行わない」原則が読み取り専用の外部参照まで禁じていると読めたため、`WebFetch` / `WebSearch` / context7 は禁止に含まないことを明記した（禁止されるのは投稿・書き込み）。委譲元の3スキルもプロンプトで同方針を伝える。
 

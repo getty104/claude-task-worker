@@ -12,7 +12,7 @@ argument-hint: "[issue-number]"
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 0. 入力の確定
 
@@ -32,8 +32,6 @@ $ARGUMENTS
 
 本文・状態・ラベルをまとめて取得する。コメントは取得しない（本文のみを分析対象とする）。
 
-GitHub MCP の `issue_read`（method: `get`）を第一手段とする。MCP が利用不可（未設定・未認証・呼び出し失敗）な場合のみ、以下の `gh` コマンドへフォールバックする。
-
 ```bash
 gh issue view <issue番号> --json number,title,state,labels,assignees,milestone,url,body
 ```
@@ -41,7 +39,7 @@ gh issue view <issue番号> --json number,title,state,labels,assignees,milestone
 以下も併せて確認：
 
 - **画像/資料へのリンク**: 本文にリンクがある場合はリンク先を開いて内容を読む（そのサービスの MCP があれば MCP で読み、どの MCP も扱わない公開URLだけ `WebFetch`。詳細は `${CLAUDE_PLUGIN_ROOT}/references/external-links.md`）。**直接添付された画像**は `bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh fetch-attachments <issue番号> "$(mktemp -d)"` でダウンロードしてから `Read` で見る（添付 URL を直接開かない。クラウドでは 403。詳細は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` の「画像・添付ファイル」）。取得に失敗した場合は、その旨を明記して確認できた範囲で続行する
-- **リンクされたIssue/PR**: `#123` 形式や URL での参照は依存関係の手がかり。必要に応じて GitHub MCP の `issue_read`（method: `get`）/ `pull_request_read`（method: `get`）を優先し、利用不可なら `gh issue view <num>` / `gh pr view <num>` へフォールバックして内容を確認
+- **リンクされたIssue/PR**: `#123` 形式や URL での参照は依存関係の手がかり。必要に応じて `gh issue view <num>` / `gh pr view <num>` で内容を確認
 - **コード参照**: 本文に登場するファイルパス・関数名は対象範囲特定の起点。実際の所在・周辺実装の確認は手順2で `explore-agent` に委譲する
 
 Issueが `CLOSED` の場合、その旨を明記してそのまま返す（タスク分解は行わない）。

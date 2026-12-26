@@ -31,7 +31,7 @@ hooks:
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 !`git fetch -p >/dev/null 2>&1 || true`
 
@@ -58,7 +58,7 @@ gh pr checkout $ARGUMENTS
 
 ### ステップ1: コンフリクト検知とラベル付与
 
-対象PRの `mergeable` を取得してコンフリクトの有無を判定する。GitHub MCP の `pull_request_read`（method: `get`）を優先し、利用不可なら以下にフォールバックする。
+対象PRの `mergeable` を取得してコンフリクトの有無を判定する。
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh pr-mergeable $ARGUMENTS
@@ -89,9 +89,9 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh pr-mergeable $ARGUMENTS
 
 以下を **同一メッセージ内で並列に実行** する。
 
-未解決のインラインレビューコメントは GitHub MCP の `pull_request_read`（method: `get_review_comments`）を優先して取得する。**`get_review_comments` はレビュースレッド専用で、Conversationタブの会話コメントは返さない**ため、会話コメントは PR が Issue 番号空間を共有することを利用して `issue_read`（method: `get_comments`）を別途呼ぶ。どちらか一方でも利用不可なら以下の共有スクリプトへフォールバックする（同スクリプトは両方を1回で返す）。
+レビューコメントと会話コメントは以下の共有スクリプトが1回で返す。クラウド実行の場合と、スクリプトが失敗した場合は、`pull_request_read`（method: `get_review_comments`）で取得する。**`get_review_comments` はレビュースレッド専用で、Conversationタブの会話コメントは返さない**ため、会話コメントは PR が Issue 番号空間を共有することを利用して `issue_read`（method: `get_comments`）を別途呼ぶ。
 
-**ページングは取得しきる。** `get_review_comments` はカーソル方式（`after` に前ページの `endCursor` を渡す）で、応答の `pageInfo.hasNextPage` が `true` の間は `after` を更新して呼び直す。会話コメント（PRはIssue番号を共有するため `issue_read` の method: `get_comments`）はオフセット方式（`page` / `perPage`）で、返り件数が `perPage` 未満になるまで `page` を進めて呼び直す。1ページ目だけで打ち切ると、指摘・コメントが多いPRで後続ページの指摘を取りこぼす。
+**MCP 経路ではページングを取得しきる。** `get_review_comments` はカーソル方式（`after` に前ページの `endCursor` を渡す）で、応答の `pageInfo.hasNextPage` が `true` の間は `after` を更新して呼び直す。会話コメント（PRはIssue番号を共有するため `issue_read` の method: `get_comments`）はオフセット方式（`page` / `perPage`）で、返り件数が `perPage` 未満になるまで `page` を進めて呼び直す。1ページ目だけで打ち切ると、指摘・コメントが多いPRで後続ページの指摘を取りこぼす。
 
 ```bash
 bash "${CLAUDE_SKILL_DIR}/../create-review-fix-plan/scripts/fetch-unresolved-comments.sh"
@@ -102,16 +102,16 @@ CHECKS_JSON=$(gh pr checks $ARGUMENTS --json state,name,link,workflow 2>&1)
 CHECKS_EXIT=$?
 ```
 
-上記のCI状況取得は、GitHub MCP の `pull_request_read`（method: `get_status` / `get_check_runs`）を優先し、利用不可なら`gh pr checks`にフォールバックする。
+上記のCI状況取得は、`gh pr checks`（クラウド実行では `pull_request_read`（method: `get_status` / `get_check_runs`））で行う。
 
 ```bash
 gh pr view $ARGUMENTS --json title,body,labels,baseRefName
 ```
 
-上記のPR本文・ラベル取得は、GitHub MCP の `pull_request_read`（method: `get`）を優先し、利用不可なら`gh pr view`にフォールバックする。
+上記のPR本文・ラベル取得は、`gh pr view`（クラウド実行では `pull_request_read`（method: `get`））で行う。
 
 - 1つ目（`fetch-unresolved-comments.sh` またはMCPの`get_review_comments` ＋ `get_comments`）は未解決のインラインレビューコメント（`unresolved_threads[]`）とConversationタブの一般コメント（`conversation_comments[]`）を返す。インラインだけでは行外の指摘を取りこぼすため両方を対象にする。MCP経路でも同じキー（`thread_id` / `path` / `line` / `is_outdated` / `comments[]` と `author` / `body` / `url` / `created_at` / `is_minimized`）で抽出すること。カレントブランチのPRを対象とするため、ステップ0の `gh pr checkout` 済みであることが前提
-- **取得に失敗した場合は「未解決の指摘0件」に倒さない。** スクリプトが非0で終了した場合、または MCP がエラーを返した場合は、`gh pr checks` のパース失敗時と同じ扱いにする: **後続のステップに進まず**、ラベル操作は一切行わずに出力内容をそのまま含めて「判定: エラー」で結果報告を行い終了する。本スキルはマージゲートであり、403 や一過性の `gh` 障害を指摘なしと誤認すると未対応の指摘を残したままPRをマージする。正常に0件だった場合（スクリプトが exit 0 で空配列を返した場合）とは必ず区別すること
+- **取得に失敗した場合は「未解決の指摘0件」に倒さない。** スクリプトと MCP のどちらでも取得できなかった場合は、`gh pr checks` のパース失敗時と同じ扱いにする: **後続のステップに進まず**、ラベル操作は一切行わずに出力内容をそのまま含めて「判定: エラー」で結果報告を行い終了する。本スキルはマージゲートであり、403 や一過性の `gh` 障害を指摘なしと誤認すると未対応の指摘を残したままPRをマージする。正常に0件だった場合（スクリプトが exit 0 で空配列を返した場合）とは必ず区別すること
 - `gh pr checks` は失敗チェックがあると終了コードが非0になるが、これは「失敗チェックが存在する」という正常系の結果であり、認証失敗・通信障害・不正なPR番号等の実行時エラーと区別が必要。区別は終了コードではなく **出力がJSONとしてパース可能かどうか** で行う。
 
   ```bash
@@ -119,9 +119,9 @@ gh pr view $ARGUMENTS --json title,body,labels,baseRefName
   ```
 
   パースに成功した場合のみ、その内容を「失敗チェックの有無」の判定材料として使う（`CHECKS_EXIT` が非0でもJSONとしてパースできていれば正常系として扱う）。パースに失敗した場合（＝実行時エラーで意味のある出力を返せなかった場合）は、**後続のステップに進まず**、ラベル操作は一切行わずに出力内容をそのまま含めて「判定: エラー」で結果報告を行い終了する（「CI失敗なし」には倒さない。ステップ0の失敗時と同様の扱い）
-  - `state` が `FAILURE` / `STARTUP_FAILURE` のチェックについてのみ、`link` から `run-id` を抽出して失敗内容を確認する。GitHub MCP の `get_job_logs`（`failed_only: true`）を優先し、利用不可なら `gh run view <run-id> --log-failed` にフォールバックする。**全Passなら追加のログ取得は行わない**
+  - `state` が `FAILURE` / `STARTUP_FAILURE` のチェックについてのみ、`link` から `run-id` を抽出して失敗内容を確認する。`gh run view <run-id> --log-failed`（クラウド実行では `get_job_logs`（`failed_only: true`））で行う。**全Passなら追加のログ取得は行わない**
 - `gh pr view` の結果は「デザインPRか（`cc-ui-design`）」「Epic PRか（`cc-epic-issue`）」「`Refs #<N>` の有無」の確認に使う。ステップ3で同じ情報を再取得せず、ここで取得したラベル一覧を使い回す
-- **関連Issueの要件も取得する**（PR本文の取得後）。`body` から `Closes` / `Fixes` / `Resolves` / `Refs` `#<N>` で参照されているIssue番号を抽出し（複数あれば全件）、各Issueの本文とコメントを取得する。GitHub MCP の `issue_read`（method: `get` / `get_comments`）を優先し、利用不可なら以下にフォールバックする。MCP の `get_comments` はページングAPIなので、`page` / `perPage` を指定して返却件数が `perPage` 未満になるまで次ページを取得する（1ページ目で打ち切ると後続の回答コメントを落とす）
+- **関連Issueの要件も取得する**（PR本文の取得後）。`body` から `Closes` / `Fixes` / `Resolves` / `Refs` `#<N>` で参照されているIssue番号を抽出し（複数あれば全件）、各Issueの本文とコメントを取得する。クラウド実行では `issue_read`（method: `get` / `get_comments`）を使う。MCP の `get_comments` はページングAPIなので、`page` / `perPage` を指定して返却件数が `perPage` 未満になるまで次ページを取得する（1ページ目で打ち切ると後続の回答コメントを落とす）
 
   ```bash
   gh issue view <N> --json body,comments
@@ -230,8 +230,8 @@ gh pr view $ARGUMENTS --json title,body,labels,baseRefName
 2. **テスト・Lint**: `package.json` 等にあるユニットテスト・Lint（E2E の扱いは `${CLAUDE_PLUGIN_ROOT}/references/e2e-tests.md`）を実行し、失敗がなくなるまで直す。コマンドが無ければ省略して報告に残す
 3. **コミットと push**: `commit-push` スキルを呼ぶ。push の失敗は報告して終了し、手順4以降に進まない。失敗の原因が権限不足・ブランチ保護による拒否・fork の head など、再実行しても変わらない種類ならパターンDの手順でラベルとコメントを付けて終える（付けずに終えると次回ポーリングで同じ修正と push の失敗を繰り返す）。ローカル実行では終了後に worktree とブランチが削除され未 push のコミットが失われるため、理由コメントに `git format-patch --stdout @{u}..HEAD` の出力を `<details>` で添付し、人が `git am` で取り込めるようにする
 4. **返信と Resolve**（push 完了後にのみ行う。push 前に Resolve すると、直していない指摘まで解決済みになる）:
-   - 要件と矛盾するため直さなかったレビュー指摘のスレッドへ、「Issue #<N> の要件（または確認事項への回答）『<該当箇所の引用>』に従い、この指摘は反映しません」と1-2行で返信する。インラインスレッドは GitHub MCP の `add_reply_to_pull_request_comment`、会話コメントは `add_issue_comment` を優先し、利用不可なら `gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/comments/<comment_id>/replies -f body=...` / `gh pr comment` にフォールバックする。返信に失敗したスレッドの thread ID は記録する
-   - **2-1で評価し、修正済み、または要件優先で見送って返信済みと確認したスレッドの thread ID（`PRRT_...`）だけ**を1件ずつ Resolve する。GitHub MCP の `pull_request_review_write`（method: `resolve_thread`）を優先し、利用不可なら `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread ID>` にフォールバックする。返信に失敗したスレッドは対象に含めない。`resolve-pr-comments` スキルは呼び出し時点の未解決スレッドを全件 Resolve するため使わない（修正・push の間に投稿された、未評価の指摘まで解決済みになり、次回ポーリングで判定から漏れる）。Resolve に失敗したスレッドは thread ID を報告に残す
+   - 要件と矛盾するため直さなかったレビュー指摘のスレッドへ、「Issue #<N> の要件（または確認事項への回答）『<該当箇所の引用>』に従い、この指摘は反映しません」と1-2行で返信する。インラインスレッドは `gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/comments/<comment_id>/replies -f body=...`（クラウド実行では `add_reply_to_pull_request_comment`）、会話コメントは `gh pr comment`（同 `add_issue_comment`）を使う。返信に失敗したスレッドの thread ID は記録する
+   - **2-1で評価し、修正済み、または要件優先で見送って返信済みと確認したスレッドの thread ID（`PRRT_...`）だけ**を1件ずつ Resolve する。`gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread ID>`（クラウド実行では `pull_request_review_write`（method: `resolve_thread`））で行う。返信に失敗したスレッドは対象に含めない。`resolve-pr-comments` スキルは呼び出し時点の未解決スレッドを全件 Resolve するため使わない（修正・push の間に投稿された、未評価の指摘まで解決済みになり、次回ポーリングで判定から漏れる）。Resolve に失敗したスレッドは thread ID を報告に残す
 5. **記録**: PRへ次のコメントを投稿する（A-0 の回数判定に使うため見出しは変えない）
 
    ```bash
@@ -264,13 +264,13 @@ CI失敗の原因が、**このPRの差分をどう変更しても解消しな�
 
 上記の該当例のうち、**一過性の可能性がある失敗**（ネットワーク到達不能・レート制限・イメージ取得失敗・キュー詰まり・CIキャッシュ破損・同一run内の他ジョブが同じコードで成功しているのに特定ジョブだけ落ちている、など）は、再実行で解消することがある。恒久的な失敗（クレジット枯渇・課金停止・シークレット欠落/失効・権限不足）は再実行しても変わらないので、この切り分けは不要でそのまま C-2 へ進む。
 
-一過性の可能性がある場合は、その失敗runの実行回数を確認する。GitHub MCP の `actions_get` を優先し、利用不可なら以下にフォールバックする。**この`attempt`判定は再実行ループを防ぐための必須ロジックであり、経路に関わらず必ず行うこと。**
+一過性の可能性がある場合は、その失敗runの実行回数を確認する。クラウド実行では `actions_get` を使う。**この`attempt`判定は再実行ループを防ぐための必須ロジックであり、経路に関わらず必ず行うこと。**
 
 ```bash
 gh run view <run-id> --json attempt -q .attempt
 ```
 
-- **`attempt` が 1（初回実行）**: 失敗ジョブだけを1回再実行し、**ラベルは一切付けずに**「判定: 保留（CI再実行）」として結果報告のみ行い終了する。再実行の完了は待たない（次回ポーリングで結果を再評価する）。GitHub MCP の `actions_run_trigger` を優先し、利用不可なら以下にフォールバックする。
+- **`attempt` が 1（初回実行）**: 失敗ジョブだけを1回再実行し、**ラベルは一切付けずに**「判定: 保留（CI再実行）」として結果報告のみ行い終了する。再実行の完了は待たない（次回ポーリングで結果を再評価する）。クラウド実行では `actions_run_trigger` を使う。
 
   ```bash
   gh run rerun <run-id> --failed
@@ -341,14 +341,14 @@ EOF
 
 - **通常のPRの場合（`cc-epic-issue` を含まない）**: 以下の手順でマージし、**必要に応じて関連Issueを明示的にクローズする。判定だけで終了しないこと。**
 
-1. マージ前に、PRのbaseブランチとデフォルトブランチ名を取得する。`baseRefName` はGitHub MCP の `pull_request_read`（method: `get`）を優先し、利用不可なら以下にフォールバックする。
+1. マージ前に、PRのbaseブランチとデフォルトブランチ名を取得する。`baseRefName` は、クラウド実行では `pull_request_read`（method: `get`）を使う。
 
 ```bash
 BASE_BRANCH=$(gh pr view $ARGUMENTS --json baseRefName -q .baseRefName)
 DEFAULT_BRANCH=$(bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh default-branch)
 ```
 
-2. **必ずマージを実行する。** GitHub MCP の `pull_request_write`（method: `merge`）を優先し、利用不可なら以下の `gh` コマンドへフォールバックする（フォールバックした場合はその旨を最終報告に1行残す）。
+2. **必ずマージを実行する。** クラウド実行では `pull_request_write`（method: `merge`）を使う。
 
 ```bash
 gh pr merge $ARGUMENTS --merge --delete-branch
@@ -358,7 +358,7 @@ gh pr merge $ARGUMENTS --merge --delete-branch
 
 3. マージ成功後、`BASE_BRANCH` が `DEFAULT_BRANCH` と **一致しない**（`cc-epic-<N>` のような非デフォルトブランチへのマージ）場合のみ、関連Issueを明示的にクローズする。GitHubの`Closes #<issue番号>`記法による自動クローズは**デフォルトブランチへのマージ時にのみ**発動するため、EpicフローでサブIssueが閉じられずEpic PR作成が止まるのを防ぐ必要がある。一致する場合はGitHubが自動でクローズするためスキップする。
 
-   3-1. PR本文から関連Issueの番号を抽出する（「PRクローズ時のIssue連動Close」と同じ抽出コマンドを流用）。`body` はGitHub MCP の `pull_request_read`（method: `get`）を優先し、利用不可なら以下にフォールバックする。
+   3-1. PR本文から関連Issueの番号を抽出する（「PRクローズ時のIssue連動Close」と同じ抽出コマンドを流用）。`body` は、クラウド実行では `pull_request_read`（method: `get`）を使う。
 
    ```bash
    gh pr view $ARGUMENTS --json body --jq '.body' | grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]+#[0-9]+' | grep -oE '[0-9]+'
@@ -387,7 +387,7 @@ gh pr merge $ARGUMENTS --merge --delete-branch
 
 手順:
 
-1. PRのdescriptionから関連Issueの番号を取得する。`body` はGitHub MCP の `pull_request_read`（method: `get`）を優先し、利用不可なら以下にフォールバックする。
+1. PRのdescriptionから関連Issueの番号を取得する。`body` は、クラウド実行では `pull_request_read`（method: `get`）を使う。
 
 ```
 gh pr view $ARGUMENTS --json body --jq '.body' | grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]+#[0-9]+' | grep -oE '[0-9]+'

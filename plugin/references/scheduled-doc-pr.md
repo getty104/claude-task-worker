@@ -48,7 +48,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh add-assignee "$PR_NUMBER" @me
 
 ## 5. Issue 番号なしの場合の後処理
 
-`create-pr` が残した `Closes #`（数字なし）の行を消す。GitHub MCP が使える場合は `pull_request_read`（method: `get`）で本文を取り、`update_pull_request` で `body` だけを更新する。以下は MCP 利用不可時のフォールバック。
+`create-pr` が残した `Closes #`（数字なし）の行を消す。クラウド実行では `pull_request_read`（method: `get`）で本文を取り、`update_pull_request` で `body` だけを更新する。
 
 ```bash
 BODY=$(gh pr view "$PR_NUMBER" --json body --jq '.body') || { echo "failed to read the PR body" >&2; exit 1; }

@@ -1,6 +1,6 @@
 ---
 name: triage-created-issue
-description: Triage a GitHub issue that already has the cc-issue-created label and is assumed ready to start. Inspect the comment history first to decide whether human confirmation is needed (cc-need-human-check, highest priority — reserved for issue-level deadlock, or for confirmation items answer-issue-questions already investigated and explicitly marked unanswerable); otherwise close the issue as not needed, delegate unanswered confirmation items in the last comment or the description to answer-issue-questions (cc-answer-issue-questions), refresh a description stale relative to settled comment-history content (cc-update-issue), turn the issue into an Epic and split it into sub-issues when its work should ship as separate PRs (cc-epic-issue), or move to execution (cc-exec-issue). Any UI-changing issue is routed to the design-first flow (cc-create-ui-design) before execution; the exceptions are an issue whose description already names the .pen design to implement against, and a minor UI change that introduces no new visual decision (no new screen/section, no layout change, no new reusable component, no visual expression outside existing design tokens/components). Design files are never edited in the implementation PR. Dependency checks are out of scope.
+description: Triage a GitHub issue that already has the cc-issue-created label and is assumed ready to start. Inspect the comment history first to decide whether human confirmation is needed (cc-need-human-check, highest priority — reserved for issue-level deadlock, or for confirmation items an analysis skill already investigated and explicitly marked as needing a human decision); otherwise close the issue as not needed, delegate unanswered confirmation items in the last comment or the description to answer-issue-questions (cc-answer-issue-questions), refresh a description stale relative to settled comment-history content (cc-update-issue), turn the issue into an Epic and split it into sub-issues when its work should ship as separate PRs (cc-epic-issue), or move to execution (cc-exec-issue). Any UI-changing issue is routed to the design-first flow (cc-create-ui-design) before execution; the exceptions are an issue whose description already names the .pen design to implement against, and a minor UI change that introduces no new visual decision (no new screen/section, no layout change, no new reusable component, no visual expression outside existing design tokens/components). Design files are never edited in the implementation PR. Dependency checks are out of scope.
 argument-hint: "[Issue number]"
 hooks:
   Stop:
@@ -18,7 +18,7 @@ hooks:
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 前提
 
@@ -27,7 +27,7 @@ hooks:
 
 ## 責務
 
-後述のパターンA〜E（E-1含む）の判定と、対応する処理のみを行う: `cc-need-human-check`の付与（**確認事項が未回答であること自体は付与理由にしない**。「確認事項の委任原則」参照）／クローズ判断／`cc-answer-issue-questions`の付与／`cc-update-issue`の付与／実装PRを分離すべきIssueのEpic化とサブIssueへの分割（`cc-epic-issue`の付与）／UI変更タスクのデザイン先行フローへの振り分け（`cc-create-ui-design`の付与。デザイン参照が明示済みのIssueと、新しいビジュアル判断を含まない軽微なUI変更のみ例外として実装へ進める）／`cc-exec-issue`の付与。
+Issue を読み、次にどこへ渡すかを決めて、対応する処理を1つ行う。確認事項の答えを調べること、コードを調査することは含まない。
 
 ## 注意事項
 
@@ -42,23 +42,19 @@ hooks:
 
 ### 1. Issueのdescriptionとコメント履歴の確認
 
-> GitHub MCP が使える場合は `issue_read`（method: `get`。コメント取得は `get_comments`）を使う。以下は MCP 利用不可時のフォールバック。
-
 ```bash
 gh issue view $0 --json body,labels,comments
 ```
 
 3つの観点で読む。
 
-- **コメント履歴全体**: 人の確認が必要なシグナル（議論の未決着、明示的な相談・承認依頼など）の有無。あわせて `answer-issue-questions` の回答試行の痕跡（固定マーカー `## 回答` を含むコメント、`## 人間判断が必要な確認事項（自動回答不能）` セクション）の有無
+- **コメント履歴全体**: 人の確認が必要なシグナル（議論の未決着、明示的な相談・承認依頼など）の有無。あわせて、分析スキルが人へ渡した項目（固定セクション `## 人間判断が必要な確認事項（自動回答不能）` を含むコメント）と、回答コメント（固定マーカー `## 回答`）の有無
 - **最後のコメント**: 未回答の確認事項の有無。最後のコメントが以前の確認事項への**回答**である場合は、どの確認事項への回答かを対応付けて該当項目を回答済みとして扱う（有効性判定は「回答コメントの受け入れ原則」に従う）
-- **description**: 未回答の確認事項（`## 確認事項` セクション、「確認したいこと」「要確認」「TBD」などの未確定項目リスト）の有無。description側の未回答項目もパターンCの対象になる。ただし実装プラン中の「〜を確認する」といった**作業手順**は確認事項ではない（実行担当が作業として行うもの）
+- **description**: 未回答の確認事項（`## 確認事項` セクション、「確認したいこと」「要確認」「TBD」などの未確定項目リスト）の有無。description側の未回答項目もパターンCの対象になる。「人の判断待ち」と書かれた項目は、人へ渡し済みの項目として扱う。ただし実装プラン中の「〜を確認する」といった**作業手順**は確認事項ではない（実行担当が作業として行うもの）
 
 ### 2. 確認事項内で参照されるIssue/PRの現在状態の検証
 
 確認事項本文（最後のコメント・descriptionの両方が対象）で他のIssue/PRが参照されている場合（番号・URLでの言及、「依存Issue」「関連PR」等の表現を含む）、記述はスナップショット時点のものでその後クローズ・マージされている可能性があるため、鵜呑みにせず参照先の**現在の状態**を必ず`gh`で取得する。
-
-> GitHub MCP が使える場合は Issue に `issue_read`（method: `get`）、PR に `pull_request_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh issue view <参照先のIssue番号> --json state,title
@@ -69,26 +65,28 @@ gh pr view <参照先のPR番号> --json state,title,mergedAt
 
 ### 3. 判定と処理
 
-以下の優先順で判定する。
+次の順に評価し、最初に該当したパターンの処理だけを行って終了する。1回の実行で付ける遷移ラベルは1つまで。
 
-- **コメント履歴全体から見た人間確認シグナル**（確認事項の内容とは独立に判定）に該当する場合は、他の判定に先立ってパターンAとして処理し、以降の判定はすべて打ち切る。この「最初に該当したら以降は評価しない」排他ルールは、この人間確認シグナルの判定にのみ適用される
-- 該当しない場合、パターンB（対応不要判断）を評価する。該当すればクローズして終了
-- どちらにも該当しない場合、最後のコメントおよびdescriptionの**確認事項を項目ごとに個別評価**する。反証シグナルで解消済みの項目を除外したうえで（「反証シグナルで解消した項目の『未回答』集合からの除外」参照）、**未回答の項目が1つでも残っていれば原則パターンC（`cc-answer-issue-questions`）**であり、人間判断を要しそうに見えてもパターンAには倒さない（「確認事項の委任原則」参照）。該当すればそこで終了
-- 確認事項がない、または全て回答済みなら、着手（パターンE）の前にパターンD（コメント履歴のdescription反映チェック）を評価する。未反映なら`cc-update-issue`を付与して終了し、反映済みで整合している場合に限りパターンFの評価へ進む
-- パターンD通過後、パターンE-1・Eの前にパターンF（実装PRの分離＝Epic化）を評価する。該当すればIssueをEpic化してサブIssueを作成し、`cc-exec-issue`を付けずに終了する（UI変更の扱いは各サブIssueのトリアージで個別に判定される）
-- パターンF非該当の場合、パターンE（`cc-exec-issue`）の前にパターンE-1（UI変更タスクの扱い）を評価する。UI変更タスクは、**新しいビジュアル判断を含まない軽微なUI変更（E-1-a-2）の場合**、**すでにデザインが作成済みでdescriptionの`## UIデザイン`にその参照（`.pen`の実パス）が明示されている場合**、または**`uiDesign.enabled` が `true` でない（デザイン先行フローが無効な）リポジトリの場合**にパターンEへ進み、それ以外は`cc-exec-issue`を付けずに`cc-create-ui-design`を付与して終了する（デザイン先行フロー一本。実装PRでの`.pen`編集経路はどのケースでも存在しない）。UI変更に該当しないIssueはそのままパターンEへ進む
-- 各トリアージ実行で付与する遷移ラベル（`cc-need-human-check` / `cc-answer-issue-questions` / `cc-update-issue` / `cc-epic-issue` / `cc-create-ui-design` / `cc-exec-issue`）は同一Issueに複数付与しない。特に`cc-need-human-check`と`cc-answer-issue-questions`は同時に付与しない
+| 順 | 該当する状態 | パターン | 処理 |
+|---|---|---|---|
+| 1 | 確認事項とは別に、Issue全体が人の決定・承認・議論の決着を待っている | A（経路1） | `cc-need-human-check` |
+| 2 | 対応する必要がない | B | クローズ |
+| 3 | まだ調査されていない未回答の確認事項がある | C | `cc-answer-issue-questions` |
+| 4 | 分析スキルが人へ渡した確認事項に、まだ答えが無い | A（経路2） | `cc-need-human-check` |
+| 5 | 決まった内容が description に反映されていない | D | `cc-update-issue` |
+| 6 | 実装PRを分けるべき | F | Epic化（`cc-epic-issue`） |
+| 7 | UIを変更し、デザインがまだ無い | E-1 | `cc-create-ui-design` |
+| 8 | 上のどれにも当たらない | E | `cc-exec-issue` |
 
-#### 判定の前提: 確認事項の委任原則（`cc-need-human-check` の濫用防止）
+未回答の確認事項は項目ごとに評価し、反証シグナル（パターンAに定義）で解消した項目は数えない。
 
-本スキルは**確認事項に答える主体ではない**。回答は `answer-issue-questions` の責務であり、本スキルの役割は「誰に渡すか」を決めることだけ。次の二段構えを厳守する。
+#### 判定の前提: 確認事項の委任原則
 
-1. **未回答の確認事項がある → まず `cc-answer-issue-questions`（パターンC）へ委任する**。`gh` やコードベース調査だけでは答えが決まらないように見える項目でも `cc-need-human-check` を付けない。本スキルは確認事項の調査（コード探索・ドキュメント精査・外部リンク参照）を行わないため「`gh` で判断できない＝人間判断が必要」ではなく、実際には `answer-issue-questions` の調査で解消する項目が大半。ここで人へ差し戻すと、答えのある問いを人に投げて着手を止めることになる
-2. **`cc-need-human-check`（パターンA経路2）へ上げるのは、`answer-issue-questions` が回答を試みてなお解消できなかったことを確認できた場合のみ**。判定は推測ではなく**コメント履歴上の痕跡**で行う（該当条件は経路2に定義）
+確認事項に答えるのは分析スキルで、本スキルは渡し先だけを決める。
 
-なお、`answer-issue-questions` の実行後は `cc-update-issue` → `update-issue` を経て本スキルが再実行されるため、委任 → 再トリアージの往復は1回で決着し、無限ループにはならない。
-
-**再委任のループ防止**: 過去に `## 人間判断が必要な確認事項（自動回答不能）` へ列挙された項目と**実質的に同一の問い**（表現が違っても内容が同じなら同一とみなす）が、その後の `## 確認事項` コメントやdescriptionに再掲されている場合、それは新しい未回答項目ではなく引き渡し済みの項目である。「回答試行を受けていない未回答項目」として数えず、経路2の対象（＝`cc-need-human-check`）として扱う。
+- **まだ調査されていない項目は `cc-answer-issue-questions` へ渡す**（パターンC）。本スキルは調査をしないので、人の判断が要りそうに見えても、それは推測でしかない。調べれば決まる問いを人へ戻すと、着手が止まる
+- **`## 人間判断が必要な確認事項（自動回答不能）` に載っている項目は、調査済みなので人へ渡す**（パターンA経路2）。このセクションは、`create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions` が調査を終えてから書く。もう一度 `answer-issue-questions` へ回しても、同じ調査を繰り返すだけになる
+- 同セクションの項目と内容が同じ問いが、別のコメントや description に出てきたときも、人へ渡し済みとして扱う（表現の違いは問わない）。新しい未回答項目と数えると、委任と差し戻しが繰り返される
 
 #### 判定の前提: 回答コメントの受け入れ原則
 
@@ -114,18 +112,16 @@ gh pr view <参照先のPR番号> --json state,title,mergedAt
 
 該当した場合は確認事項の内容を精査するまでもなくパターンAとして処理し、以降（経路2を含む）の判定はすべて打ち切る。
 
-##### 経路2: `answer-issue-questions` が解消できなかった確認事項の引き上げ
+##### 経路2: 分析スキルが人へ渡した確認事項
 
-**「確認事項の内容を見て人間判断が必要そうだ」という本スキルの推測では成立しない。** 該当条件（**すべて**満たすこと）:
+次を**すべて**満たす場合に該当する。
 
-1. コメント履歴に `## 回答` を含む回答コメントが存在する（`answer-issue-questions` が実行済み）
-2. その回答コメントに `## 人間判断が必要な確認事項（自動回答不能）` セクションがあり、1件以上の確認事項が列挙されている
-3. その回答コメント以降に、列挙された項目へ内容面で答える人間のコメントが投稿されていない（投稿されていれば「回答コメントの受け入れ原則」に従い回答済みとして扱う）
-4. 列挙された項目が後述の反証シグナルに該当しない（該当する項目は事実確認で解消可能として扱い、対象から外す）
+1. `## 人間判断が必要な確認事項（自動回答不能）` セクションを含むコメントがあり、1件以上の項目が載っている（`## 回答` を含むコメントの中でも、単独のコメントでもよい）
+2. そのコメントより後に、項目へ内容面で答える人のコメントも、`## 回答` での結論も投稿されていない（投稿されていれば回答済みとして扱う）
+3. 項目が後述の反証シグナルに該当しない
+4. まだ調査されていない未回答の項目がほかに無い（あれば先にパターンCで渡す。人への確認を1回にまとめるため）
 
-回答コメントが存在しない、または未回答項目が上記セクションに列挙されていない場合はこの経路に該当せず、未回答項目が残っていればパターンC（`cc-answer-issue-questions`）へ回す。
-
-**反証シグナル（人間判断が必要とは判断しない条件）**: 以下のいずれかに該当する場合、`answer-issue-questions` が「自動回答不能」と列挙していても、その項目は解消済みとして扱い経路2の対象から外す。回答試行前の一次トリアージで「未回答の確認事項」の集合を絞り込む際にも同じ基準を適用する。
+**反証シグナル（人間判断が必要とは判断しない条件）**: 以下のいずれかに該当する場合、人へ渡された項目であっても解消済みとして扱い、経路2の対象から外す。まだ調査されていない項目を数えるときも同じ基準を使う。
 
 - Issue本文（実装プラン等）がすでに根拠付きの結論を示しており、確認事項がその結論を裏付け・再確認するだけの内容である
 - 本スキルがステップ2の`gh`確認で当該項目の答えを実際に確定できた（推測ではなく取得済みの事実で決まる）。**「コードベース調査をすれば解消できそう」という見込みはこのシグナルに該当しない** — その項目は解消済みではなく、委任すべき項目としてパターンCで扱う
@@ -135,8 +131,6 @@ gh pr view <参照先のPR番号> --json state,title,mergedAt
   2. 後回し対象が correctness / security / データ移行 / 課金 / 不可逆性 / 外部公開に影響しない（残存被害がUXグリッチ等に限定される）
   3. 相互参照付きの後続Issueを自動起票して失念リスクを緩和できる
   → この項目は事実確認で解消可能（＝推奨案で進行可）として扱い、`cc-need-human-check` を付与しない。ただし後続Issueの起票がまだなら、パターンAへの該当を打ち切る前に「反証シグナル4項目目該当時の後続Issue起票」の手順を実行すること
-
-反証シグナルで解消されない列挙項目が1件以上残り、かつそれ以外に「まだ回答試行を受けていない未回答の確認事項」が存在しない場合に、経路2としてパターンAに該当する。回答試行を受けていない未回答項目が残っている場合は、先にそれらを委任するためパターンCで扱う。
 
 ##### 反証シグナルで解消した項目の「未回答」集合からの除外
 
@@ -165,7 +159,7 @@ gh pr view <参照先のPR番号> --json state,title,mergedAt
    1. **<人がそのまま回答・決定できる具体的な問い>**
       - 背景: <経緯・現状の要約。ステップ2で検証した参照Issue/PRの最新状態など、判断に必要な事実を含める>
       - 選択肢: <想定される選択肢と、それぞれを選んだ場合の影響。選択肢を想定できない場合はこの行を省略>
-      - 自動で進められない理由: <事実確認（コードベース調査・`gh`コマンド）では解消できない理由。経路2の場合は `answer-issue-questions` が調査したうえで自動回答不能と判定した旨と、その回答コメントに記載された理由を引用する>
+      - 自動で進められない理由: <事実確認（コードベース調査・`gh`コマンド）では解消できない理由。経路2の場合は、調査済みであることと、固定セクションに書かれた「決まらない理由」を引用する>
 
    ## 根拠となるコメント
 
@@ -184,7 +178,7 @@ gh pr view <参照先のPR番号> --json state,title,mergedAt
    - **「確認・判断していただきたいこと」は、読み手がそのまま回答できる問いの形で書く**（「〜という方針でよいですか？」「A案とB案のどちらにしますか？」など）。「議論が未決着です」のような状態説明だけで終わらせない。経路1で該当した場合も「何が未決着で、誰の・何に対する回答があれば先へ進めるのか」を問いの形に変換する
    - 項目が複数ある場合は番号を分けて列挙する（1つの項目に複数の論点を詰め込まない）
    - 各項目は**そのコメント単体で判断材料が揃う**ように書く（「上記の件」だけの参照など、Issue本文や過去コメントの読み直しが必要な書き方をしない）
-   - 「根拠となるコメント」には判断の根拠とした実際のコメントを引用し、誰の発言かを添える（複数可）。経路2の場合は `## 人間判断が必要な確認事項（自動回答不能）` セクションの該当行を必ず引用に含める（回答試行が実際に行われた証跡として残すため）
+   - 「根拠となるコメント」には判断の根拠とした実際のコメントを引用し、誰の発言かを添える（複数可）。経路2の場合は `## 人間判断が必要な確認事項（自動回答不能）` セクションの該当行を必ず引用に含める（調査済みであることの証跡として残すため）
 
 2. `cc-need-human-check`ラベルを付与する
    ```bash
@@ -214,13 +208,13 @@ gh pr view <参照先のPR番号> --json state,title,mergedAt
 
 #### パターンC: 確認事項への回答が必要な場合
 
-最後のコメントまたはdescriptionに、反証シグナルによる解消（carve-outはフォローアップ完了分のみ解消済み扱い）を除いてもなお回答が記載されていない確認事項がある場合（パターンA経路2に該当したケースを除く）：
+最後のコメントまたはdescriptionに、反証シグナルによる解消（carve-outはフォローアップ完了分のみ解消済み扱い）を除いてもなお回答が記載されていない確認事項がある場合（人へ渡し済みの項目だけが残っている場合を除く）：
 
 ```bash
 gh issue edit $0 --add-label "cc-answer-issue-questions"
 ```
 
-**これが未回答の確認事項に対する既定の処理である。** 項目の内容が人間判断を要するように見えても`cc-need-human-check`は付与しない（「確認事項の委任原則」）。人間判断が本当に必要かの判定と、その旨の明示は、コードベース・ドキュメント・外部リンクまで調査する `answer-issue-questions` の回答フェーズに委ねる。
+`answer-issue-questions` が調査して回答し、description への反映まで行ったうえで、本スキルが再び判定する。
 
 description側にのみ確認事項が残っている場合も同じ処理で構わない（`answer-issue-questions` はコメントとdescriptionの両方を回答対象にする）。その際は、どの確認事項を委任対象と判断したかが後から追えるよう、ラベル付与に先立って対象項目を列挙したコメントを1件投稿する。
 
@@ -230,7 +224,7 @@ description側にのみ確認事項が残っている場合も同じ処理で構
 
 反映対象に含めないもの：
 
-- 未回答の確認事項そのもの（パターンCで扱う。回答が出た後に反映対象となる）。ただし反証シグナルにより解消済みと判定された項目（carve-outはフォローアップ完了分のみ）は確定済み内容として扱い、その結論（および該当する場合は起票した後続Issue番号）の反映有無をチェック対象に含める
+- 未回答の確認事項そのもの（パターンC・A経路2で扱う。回答が出た後に反映対象となる）。ただし反証シグナルにより解消済みと判定された項目（carve-outはフォローアップ完了分のみ）は確定済み内容として扱い、その結論（および該当する場合は起票した後続Issue番号）の反映有無をチェック対象に含める
 - 本スキルやワーカーが付与したトリアージ用コメントや、`/gemini review`のような処理上のノイズコメント
 - 雑談・相槌など、Issueの内容に影響しないコメント
 
@@ -246,7 +240,7 @@ description側にのみ確認事項が残っている場合も同じ処理で構
    gh issue edit $0 --add-label "cc-update-issue"
    ```
 
-確定内容がすべてdescriptionに反映済みで整合している場合は、パターンE-1に進む。
+確定内容がすべてdescriptionに反映済みで整合している場合は、パターンFに進む。
 
 #### パターンE-1: UI変更タスクの扱い（デザイン先行フローへの振り分け）
 
@@ -366,10 +360,10 @@ jq -r '.uiDesign.enabled // false' claude-task-worker.json 2>/dev/null || printf
 
    ## この後の流れ
    1. `create-ui-design` がPencilでデザインを作成し、デザインのみのPRを作ります
-   2. デザインPRは通常のPRと同じフロー（`triage-pr`）でレビュー・マージされます
+   2. デザインPRをレビュー・マージします（`uiDesign.yolo` が `true` のリポジトリでは `triage-pr` が自動で行います）
    3. マージ後に `apply-ui-design` がこのIssueのdescriptionへデザイン参照を追記し、実装（`cc-exec-issue`）へ進みます
 
-   デザインが不要と判断された場合は、`cc-ui-design-ready` が付いてそのまま実装へ進みます。
+   デザインが不要と判断された場合は、`cc-exec-issue` が付いてそのまま実装へ進みます。
    EOF
    ```
 

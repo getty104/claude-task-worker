@@ -16,7 +16,7 @@ Sentry の Issue 一覧 URL `$ARGUMENTS` を起点に、未解決 Issue を「�
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## ステップ0: 前提確認
 
@@ -108,7 +108,7 @@ update_issue(issueUrl=<permalink>, status='resolved', reason='<根拠。修正�
 
 **未解消の場合**:
 
-1. **重複確認**: **Open/Closed の両方**を検索対象にする（Closed で放置された重複を見落とすと再作成してしまう）。GitHub MCP が使える場合は `list_issues`（`states` に `OPEN` と `CLOSED` の両方を指定）または `search_issues`（`query` に状態を絞る `is:open` / `is:closed` を付けず、両状態を対象にする）を使う。以下は MCP 利用不可時のフォールバック。
+1. **重複確認**: **Open/Closed の両方**を検索対象にする（Closed で放置された重複を見落とすと再作成してしまう）。クラウド実行では `list_issues`（`states` に `OPEN` と `CLOSED` の両方を指定）または `search_issues`（`query` に状態を絞る `is:open` / `is:closed` を付けず、両状態を対象にする）を使う。
    `gh issue list --state all --search "<shortId>" --json number,title,url,state` を実行する。同じ Sentry Issue を指す GitHub Issue が既にあれば**作成せず**、そのURLを添えて `skipped-duplicate` として報告する
 2. 重複が無ければ `create-issue` スキル（`claude-task-worker:create-issue`）を呼ぶ。引数には自然言語のタスク説明として次を含める:
    - エラーのタイトルと種別（例外クラス・メッセージ）

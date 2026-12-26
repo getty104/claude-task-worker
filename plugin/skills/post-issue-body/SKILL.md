@@ -1,18 +1,19 @@
 ---
 name: post-issue-body
-description: "INTERNAL/HELPER skill — do NOT invoke directly from a user query. This is the shared formatter/poster used by create-issue, create-issue-from-issue-number, and update-issue. It formats an implementation-ready GitHub Issue body, runs the pre-posting checklist, executes `gh issue create` or `gh issue edit`, and optionally posts a 確認事項 follow-up comment. Invoke this skill ONLY from one of the three parent skills via the Skill tool, after the parent has completed analysis. If a user asks to 'format an issue body' or similar, route them to the appropriate parent skill (/create-issue, /create-issue-from-issue-number, or /update-issue) rather than invoking this one directly."
+description: "INTERNAL/HELPER skill — do NOT invoke directly from a user query. This is the shared formatter/poster used by create-issue, create-issue-from-issue-number, update-issue, and answer-issue-questions. It formats an implementation-ready GitHub Issue body, runs the pre-posting checklist, executes `gh issue create` or `gh issue edit`, and optionally posts a follow-up comment listing the items only a human can decide. Invoke this skill ONLY from one of the parent skills via the Skill tool, after the parent has completed analysis. If a user asks to 'format an issue body' or similar, route them to the appropriate parent skill (/create-issue, /create-issue-from-issue-number, or /update-issue) rather than invoking this one directly."
 user-invocable: false
 argument-hint: "<YAML input — see SKILL.md>"
 ---
 
 # Post Issue Body
 
-呼び出し元スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue`）から委譲され、Issue本文の整形と投稿を担う共有スキル。親スキルの分析結果を受け取り、以下を一括実行する。
+呼び出し元スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions`）から委譲され、Issue本文の整形と投稿を担う共有スキル。親スキルの分析結果を受け取り、以下を一括実行する。
 
 1. 「実装準備用Issue」の正規フォーマットに整形
 2. 投稿前チェックの実施
 3. `gh-compat.sh create-issue` または `gh issue edit` の実行
-4. 確認事項が渡されていればコメントとして投稿
+4. `mode=edit` では、投稿後に依頼内容ブロックが保たれているかを検証
+5. 人の判断が必要な確認事項が渡されていればコメントとして投稿
 
 親スキル内のステップから Skill tool 経由で起動される想定。直接ユーザーから呼ばれ、入力 YAML が args に無い場合は、親スキル（create-issue 等）の使用を促して終了する。
 
@@ -20,7 +21,7 @@ argument-hint: "<YAML input — see SKILL.md>"
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 入力（args 経由の YAML ブロック）
 
@@ -61,13 +62,15 @@ ui_design:  # 任意。依頼時点で「どの既存デザインを参照して
     - <snapshots/ 配下の PNG パス>
   design_pr: <デザインPR番号>  # 任意
   note: <デザインに対する補足があれば1-2行>  # 任意
-confirmation_items:  # 任意。0件ならキー自体を省略可
-  - <質問1>
-  - <質問2>
+confirmation_items: |  # 任意。人の判断でしか決まらない項目だけ（基準と書式は references/human-decision-items.md）。0件ならキー自体を省略
+  1. **<人がそのまま答えられる問い>**
+     - 調査済みの事実: ...
+     - 決まらない理由: ...
+     - 選択肢: ...
 # 以下は GitHub ネイティブ relationships 用のオプション項目（mode=create でのみ有効。mode=edit では無視する）。
 # 依存関係は本文の `## 依存関係` セクションには書かず、この relationships で表現する。不要なら省略する（空配列や null を入れない＝そのまま書かない）。
-blocked_by: [<Issue番号>, ...]   # 省略可。この新Issueをブロックする（先に片付けるべき）Open な既存Issue番号。--blocked-by で貼る
-blocking: [<Issue番号>, ...]     # 省略可。この新Issueがブロックする（後続で待たせる）Open な既存Issue番号。--blocking で貼る
+blocked_by: [<Issue番号>, ...]   # 省略可。この新Issueをブロックする（先に片付けるべき）Open な既存Issue番号。作成後に付与する
+blocking: [<Issue番号>, ...]     # 省略可。この新Issueがブロックする（後続で待たせる）Open な既存Issue番号。作成後に付与する
 ```
 
 assignee は呼び出し元から指定不要。本スキルが「呼び出し時の gh ログインユーザー」（`--assignee @me`）を `mode=create` で自動的に紐づける（`mode=edit` では assignee を変更しない）。
@@ -78,8 +81,8 @@ args に渡す YAML は上記の通り**トップレベルから直接書く**�
 
 - 空セクションを省略しない。「なし」「該当なし」で埋める（後続スキルが「未記入」と区別できなくなるため）。
 - 入力の YAML が壊れていたり項目が欠けている場合は、最低限の推定で埋める。`mode` と（edit時の）`issue_number` だけは推定不可なので欠けていたら中断する。
-- `blocked_by` / `blocking` の Issue 番号は**呼び出し側で確定済み・Open な既存Issue**が前提。これらは `mode=create` でのみ有効で、`mode=edit` では無視する（既存Issueへの relationship 追加は呼び出し元が `update-issue` の 5.6 で明示的に行う方針）。依存関係は本文の `## 依存関係` セクションには書かず、GitHub ネイティブ relationships で表現する。付与は Issue 作成**後**に `gh-compat.sh` で行う（後述の「依存関係の付与」）。
-- args から入力 YAML を取得できない場合（直接ユーザー起動など）は、親スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue`）の使用を促して中断する。
+- `blocked_by` / `blocking` の Issue 番号は**呼び出し側で確定済み・Open な既存Issue**が前提。これらは `mode=create` でのみ有効で、`mode=edit` では無視する（既存Issueへの relationship 追加は呼び出し元が `update-issue` の「依存関係の反映」で明示的に行う方針）。依存関係は本文の `## 依存関係` セクションには書かず、GitHub ネイティブ relationships で表現する。付与は Issue 作成**後**に `gh-compat.sh` で行う（後述の「依存関係の付与」）。
+- args から入力 YAML を取得できない場合（直接ユーザー起動など）は、親スキルの使用を促して中断する。
 
 ## Issueフォーマット（厳守）
 
@@ -191,7 +194,7 @@ args に `ui_design` が指定されている場合、`## 影響範囲` の後�
 - `mode=edit` で既存bodyに `## デザインファイルの更新` があった場合、そのセクションが本文から落ちている（旧フロー由来の失効した指示のため）
 - 依頼内容ブロックを含める条件を満たす場合は、`## 概要` の**直前**に `<details><summary>依頼内容</summary>` ブロックを1つだけ配置している。`## 依頼内容` のような裸の見出し形式にはしない（旧フォーマット互換で読み込むケースを含めて、書き出しは必ず折りたたみで統一）
 - 依頼内容ブロックの `<summary>依頼内容</summary>` 直後と `</details>` 直前には空行がある（空行がないと GitHub でマークダウンが描画されない）
-- `## 要件` / `## 実装プラン` が、PR の CI の結果（GitHub Actions の成否・CI が PR に投稿するコメント）を完了条件や作業の前提にしていない（例:「push して CI の出力を見てから値を書く」「CI の結果が差分なしであることを確認する」）。`exec-issue` は CI を待たずに PR を作って終えるため、こうした記述は実行されないか、CI 待ちでワーカーを張り付かせる。CI でしか得られない値に依存する場合は「ローカルで得られる情報から最終形を書き、CI の結果との差分は PR の修正ループ（`triage-pr` → `fix-review-point`）で寄せる」と書く
+- `## 要件` / `## 実装プラン` が、PR の CI の結果（GitHub Actions の成否・CI が PR に投稿するコメント）を完了条件や作業の前提にしていない（例:「push して CI の出力を見てから値を書く」「CI の結果が差分なしであることを確認する」）。`exec-issue` は CI を待たずに PR を作って終えるため、こうした記述は実行されないか、CI 待ちでワーカーを張り付かせる。CI でしか得られない値に依存する場合は「ローカルで得られる情報から最終形を書き、CI の結果との差分は PR の修正（`triage-pr`）で寄せる」と書く
 - 空になるセクションを省略せず「なし」で埋めている（`## 直近関連変更` は確認の結果に該当がなければ「該当なし」と明記する）
 - `## 影響範囲` の直後に `<details><summary>変更ログ</summary>` の折りたたみブロックが1つだけあり、`</summary>` の後と `</details>` の前に空行がある
 - 変更ログに最低1エントリある。`mode=edit` では既存エントリを verbatim で保持したうえで今回分を1行追記している
@@ -219,8 +222,6 @@ $ARGUMENTS
 ### 2. (mode=edit のみ) 既存本文の取得
 
 変更ログと（あれば）依頼内容ブロックを verbatim で再掲するため、対象 Issue の現在の body を取得する。
-
-> GitHub MCP が使える場合は `issue_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh issue view <issue_number> --json body
@@ -345,25 +346,35 @@ EOF
 
 成功後、対象 Issue の URL を保持する。
 
-### 5. 確認事項のコメント投稿（任意）
+### 5. 依頼内容ブロックの検証（mode=edit のみ）
 
-呼び出し元から渡された「確認事項」が**1件以上**ある場合のみコメントする。0件ならスキップする。コメントも `--body-file -` + heredoc を使う。
+`mode=edit` は本文全体を上書きするため、依頼者の原文が欠けていないかを投稿直後に確かめる。期待値は、`sections.依頼内容` が渡されていればその文字列、渡されていなければステップ2で抽出した中身とする。期待値が空なら、このステップを飛ばす。
+
+1. 更新後の本文を取得し、`<summary>依頼内容</summary>` を含む `<details>` ブロックの中身を切り出す
+2. 期待値と比べる。前後の空行を除いて完全に一致し、裸の `## 依頼内容` 見出しになっていなければ合格とする
+3. 合格しなければ、現在の本文から崩れた依頼内容の部分を取り除き、`## 概要` の直前に期待値を入れた `<details>` ブロックを差し込んで、`gh issue edit <issue_number> --body-file -` で書き直し、もう一度比べる
+4. それでも合格しなければ「未一致（要手動確認）」とし、期待値の全文を呼び出し元への返却に含める
+
+### 6. 人の判断が必要な確認事項の投稿（任意）
+
+`confirmation_items` が渡されたときだけ、次の見出しでコメントする。`triage-created-issue` はこの見出しを文字列一致で探し、`cc-need-human-check` を付けて人へ渡す。見出しを変えず、項目が無いときは投稿しない。
 
 ```bash
 gh issue comment <issue_number> --body-file - <<'EOF'
-## 確認事項
-- <質問1>
-- <質問2>
+## 人間判断が必要な確認事項（自動回答不能）
+
+<confirmation_items の内容をそのまま>
 EOF
 ```
 
-### 6. 呼び出し元への返却
+### 7. 呼び出し元への返却
 
 以下を出力して、呼び出し元の親スキルが「最終報告」で使えるようにする。
 
 - 対象 Issue の URL
 - `mode`（create / edit）
-- 確認事項コメントの有無（true / false）
+- 人の判断が必要な確認事項を投稿したか（true / false）
+- 依頼内容ブロックの検証結果（`一致` / `復旧して一致` / `未一致（要手動確認）` / `対象なし`）
 
 ## 中断条件
 
@@ -377,7 +388,5 @@ EOF
 
 ## 注意事項
 
-- 本スキルは**コードを一切変更しない**。Issue の作成・更新・コメントのみを行う
-- 変更ログ・既存依頼内容ブロック（新フォーマットの `<details><summary>依頼内容</summary>` / 旧フォーマットの裸の `## 依頼内容`）の verbatim 再掲は **mode=edit の最重要ポイント**。怠ると履歴・依頼原文が消える。argsで上書き指定がなければ既存の依頼内容を消してはいけない。旧フォーマットで読み込んだ場合でも書き出しは折りたたみで統一する
-- `blocked_by` / `blocking` は `mode=create` でのみ反映する（`gh issue create --blocked-by` / `--blocking`）。存在しない Issue 番号・権限不足・`gh` バージョン未達などで relationship 検証が失敗すると `gh issue create` 自体が失敗し Issue も作成されないため（fail-fast）、中断条件に従う
-- このスキルを編集する際は、フォーマットの変更が `create-issue` / `create-issue-from-issue-number` / `update-issue` の3スキル全体に効くことを意識する（このスキルが3スキル共通の唯一の format source）
+- コードは変更しない
+- 本文のフォーマットを定義しているのは本スキルだけなので、変更は呼び出し元の4スキルすべてに効く
