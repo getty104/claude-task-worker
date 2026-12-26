@@ -1,6 +1,6 @@
 # Issue 分析の共通ルール
 
-`create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions` が調査に入る前に読む。確認事項を残すかどうかの判定は `human-decision-items.md` にある。
+`create-issue` / `create-issue-from-issue-number` / `update-issue` が調査に入る前に読む。確認事項を残すかどうかの判定は `human-decision-items.md` にある。
 
 ## ベースブランチ（調査のターゲット）
 

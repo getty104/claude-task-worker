@@ -14,7 +14,6 @@ const OBSERVATION_TO_WORKER: Record<string, string> = {
   "issue:cc-exec-issue": "exec-issue",
   "issue:cc-triage-scope": "create-issue",
   "issue:cc-update-issue": "update-issue",
-  "issue:cc-answer-issue-questions": "answer-issue-questions",
   "issue:cc-issue-created+cc-triage-scope": "triage-created-issue",
   "issue:cc-epic-issue": "epic-issue",
   "issue:cc-my-custom": "my-custom",
@@ -65,7 +64,6 @@ function observeStartedWorkers(records: StubRecord[], stdout = "", recordsOnly: 
 const UI_DESIGN_WORKERS = ["apply-ui-design", "create-ui-design", "update-design-md"];
 
 const ALL_WORKERS = [
-  "answer-issue-questions",
   "apply-ui-design",
   "create-issue",
   "create-ui-design",

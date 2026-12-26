@@ -28,7 +28,6 @@ CLI が GitHub ラベルを検知してタスクを起動し、プラグイン�
 | `exec-issue` | `cc-exec-issue` (Issue) | `/claude-task-worker:exec-issue` | 1分 |
 | `create-issue` | `cc-triage-scope` (Issue) | `/claude-task-worker:create-issue-from-issue-number` | 1分 |
 | `update-issue` | `cc-update-issue` | `/claude-task-worker:update-issue` | 1分 |
-| `answer-issue-questions` | `cc-answer-issue-questions` | `/claude-task-worker:answer-issue-questions` | 1分 |
 | `triage-created-issue` | `cc-issue-created` + `cc-triage-scope` (Issue) | `/claude-task-worker:triage-created-issue` | 1分 |
 | `epic-issue` | `cc-epic-issue` (Issue, sub-issues が全て Close) | `/claude-task-worker:create-epic-pr` | 5分 |
 | `create-ui-design` | `cc-create-ui-design` (Issue) | `/claude-task-worker:create-ui-design` | 1分 |
@@ -113,7 +112,7 @@ claude-task-worker apply-labels   # ラベルだけを作成（冪等）
 | `cc-triage-scope` | トリアージ対象マーク（Issue/PR）＝ワーカーのキュー合流口 |
 | `cc-issue-request` | 人が Issue テンプレートから作成を依頼した印。起票者を assignee に自動設定するワークフローの発火条件（`cc-triage-scope` と役割を分けてあり、ワーカーの自動起票では付かない） |
 | `cc-issue-created` | `create-issue` 由来の Issue マーク |
-| `cc-update-issue` / `cc-answer-issue-questions` / `cc-exec-issue` | Issue の更新 / 確認事項への回答と description への反映 / 実行トリガー |
+| `cc-update-issue` / `cc-exec-issue` | 質問への回答と description の更新 / 実行トリガー |
 | `cc-fix-onetime` / `cc-resolve-conflict` | PR の修正 / コンフリクト解消トリガー |
 | `cc-in-progress` | 処理中ステータス |
 | `cc-need-human-check` | 人間の確認が必要（付与中はワーカーの対象外） |
@@ -352,7 +351,7 @@ node plugin/scripts/pen.mjs render design.pen --out out/   # Chrome で描画し
 
 | ワーカー | `model` | `effort` | `pollingIntervalSeconds` |
 |---|---|---|---|
-| `exec-issue` / `fix-review-point` / `answer-issue-questions` / `create-issue` / `create-ui-design` / `triage-pr` / `update-issue` / `triage-created-issue` / `resolve-conflict` | `opus` | `medium` | 60 |
+| `exec-issue` / `fix-review-point` / `create-issue` / `create-ui-design` / `triage-pr` / `update-issue` / `triage-created-issue` / `resolve-conflict` | `opus` | `medium` | 60 |
 | `epic-issue` / `apply-ui-design` | `opus` | `medium` | 300 |
 | `check-dependabot` | `opus` | `medium` | 3600 |
 | `update-coding-guidelines` / `update-requirement-rules` / `update-design-md` | `opus` | `medium` | 3600 |

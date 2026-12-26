@@ -1,13 +1,13 @@
 ---
 name: post-issue-body
-description: "INTERNAL/HELPER skill — do NOT invoke directly from a user query. This is the shared formatter/poster used by create-issue, create-issue-from-issue-number, update-issue, and answer-issue-questions. It formats an implementation-ready GitHub Issue body, runs the pre-posting checklist, executes `gh issue create` or `gh issue edit`, and optionally posts a follow-up comment listing the items only a human can decide. Invoke this skill ONLY from one of the parent skills via the Skill tool, after the parent has completed analysis. If a user asks to 'format an issue body' or similar, route them to the appropriate parent skill (/create-issue, /create-issue-from-issue-number, or /update-issue) rather than invoking this one directly."
+description: "INTERNAL/HELPER skill — do NOT invoke directly from a user query. This is the shared formatter/poster used by create-issue, create-issue-from-issue-number, and update-issue. It formats an implementation-ready GitHub Issue body, runs the pre-posting checklist, executes `gh issue create` or `gh issue edit`, and optionally posts a follow-up comment listing the items only a human can decide. Invoke this skill ONLY from one of the parent skills via the Skill tool, after the parent has completed analysis. If a user asks to 'format an issue body' or similar, route them to the appropriate parent skill (/create-issue, /create-issue-from-issue-number, or /update-issue) rather than invoking this one directly."
 user-invocable: false
 argument-hint: "<YAML input — see SKILL.md>"
 ---
 
 # Post Issue Body
 
-呼び出し元スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions`）から委譲され、Issue本文の整形と投稿を担う共有スキル。親スキルの分析結果を受け取り、以下を一括実行する。
+呼び出し元スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue`）から委譲され、Issue本文の整形と投稿を担う共有スキル。親スキルの分析結果を受け取り、以下を一括実行する。
 
 1. 「実装準備用Issue」の正規フォーマットに整形
 2. 投稿前チェックの実施
@@ -389,4 +389,4 @@ EOF
 ## 注意事項
 
 - コードは変更しない
-- 本文のフォーマットを定義しているのは本スキルだけなので、変更は呼び出し元の4スキルすべてに効く
+- 本文のフォーマットを定義しているのは本スキルだけなので、変更は呼び出し元の3スキルすべてに効く

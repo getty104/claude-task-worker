@@ -1,6 +1,6 @@
 ---
 name: update-requirement-rules
-description: 直近N日（デフォルト1日）に更新された `cc-triage-scope` / `cc-pr-created` ラベル付きGitHub Issueのdescriptionとコメントを横断し、繰り返し現れる仕様判断・要件決定のロジックを再利用可能なルールとして抽出して `.claude/requirements/` 配下のタイプ別マークダウンへ集約・統合・圧縮したうえで、commit-push + create-prでPRを作成する（`cc-triage-scope`ラベル + 自分自身をAssignee）。作成したルールは create-issue / create-issue-from-issue-number / answer-issue-questions が仕様作成・判断の材料として読み込む。
+description: 直近N日（デフォルト1日）に更新された `cc-triage-scope` / `cc-pr-created` ラベル付きGitHub Issueのdescriptionとコメントを横断し、繰り返し現れる仕様判断・要件決定のロジックを再利用可能なルールとして抽出して `.claude/requirements/` 配下のタイプ別マークダウンへ集約・統合・圧縮したうえで、commit-push + create-prでPRを作成する（`cc-triage-scope`ラベル + 自分自身をAssignee）。作成したルールは create-issue / create-issue-from-issue-number / update-issue が仕様作成・判断の材料として読み込む。
 disable-model-invocation: true
 argument-hint: "[期間（日数、省略時は1）] [関連Issue番号（任意）]"
 allowed-tools: Bash(gh:*), Bash(git:*), Bash(jq:*), Bash(bash:*), Bash(pwd), Bash(ls:*), Bash(date:*), Bash(wc:*), Bash(mkdir:*), Read, Write, Edit, Glob, Grep, Agent, Skill
@@ -18,7 +18,7 @@ hooks:
 
 ## なぜこれをやるのか
 
-同じ判断が Issue ごとに毎回ゼロから再検討されると、判断がブレて仕様が非一貫になり、確認事項として人へ差し戻されて着手が止まり、過去の決定を掘り起こす調査コストが毎回かかる。判断の結論と条件をルールとして固定すれば、後続の `create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` がそれを前提として読み込み、同じ問いを再び人へ投げずに済む。裏を返すと**ルールが増えすぎたり古びたりすると逆効果**（読み込みコストが上がり、現実と食い違うルールが誤った仕様を生む）なので、「追加」と同じ重みで「統合・削除・圧縮」を行う。
+同じ判断が Issue ごとに毎回ゼロから再検討されると、判断がブレて仕様が非一貫になり、確認事項として人へ差し戻されて着手が止まり、過去の決定を掘り起こす調査コストが毎回かかる。判断の結論と条件をルールとして固定すれば、後続の `create-issue` / `create-issue-from-issue-number` / `update-issue` がそれを前提として読み込み、同じ問いを再び人へ投げずに済む。裏を返すと**ルールが増えすぎたり古びたりすると逆効果**（読み込みコストが上がり、現実と食い違うルールが誤った仕様を生む）なので、「追加」と同じ重みで「統合・削除・圧縮」を行う。
 
 ## このスキルがやること・やらないこと
 
@@ -253,7 +253,7 @@ Issue の description と確認事項への回答コメントから、**「こ�
 # Requirements
 
 過去のIssueで確定した仕様・要件レベルの判断ロジックをタイプ別に集約したものです。
-`create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` が仕様作成・回答の前提として読み込みます。
+`create-issue` / `create-issue-from-issue-number` / `update-issue` が仕様作成・回答の前提として読み込みます。
 
 ## カテゴリ
 

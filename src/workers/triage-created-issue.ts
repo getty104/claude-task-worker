@@ -15,7 +15,6 @@ export const triageCreatedIssueWorker = createIssuePollingWorker({
   excludeLabels: [
     "cc-pr-created",
     "cc-update-issue",
-    "cc-answer-issue-questions",
     "cc-exec-issue",
     "cc-create-ui-design",
     "cc-ui-design-pr-created",

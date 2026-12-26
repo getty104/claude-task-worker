@@ -1,4 +1,3 @@
-import { answerIssueQuestionsWorker } from "./answer-issue-questions";
 import { applyUiDesignWorker } from "./apply-ui-design";
 import { checkDependabotWorker } from "./check-dependabot";
 import { createIssueWorker } from "./create-issue";
@@ -29,12 +28,6 @@ export const PRESET_WORKERS: readonly PresetWorkerEntry[] = [
   { definition: fixReviewPointWorker, description: "Poll PRs and run /fix-review-point", inAll: true, inYolo: true },
   { definition: createIssueWorker, description: "Poll issues and run /create-issue", inAll: true, inYolo: true },
   { definition: updateIssueWorker, description: "Poll issues and run update command", inAll: true, inYolo: true },
-  {
-    definition: answerIssueQuestionsWorker,
-    description: "Poll issues and run /answer-issue-questions",
-    inAll: true,
-    inYolo: true,
-  },
   {
     definition: triageCreatedIssueWorker,
     description: "Poll cc-issue-created + cc-triage-scope issues and run /triage-created-issue",

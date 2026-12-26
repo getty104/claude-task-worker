@@ -1,6 +1,6 @@
 # 外部リンクの取得手段（MCP 優先）
 
-Issue・コメント・ドキュメントに現れる外部リンクを読むときの、取得手段の選び方。`answer-issue-questions` / `create-issue` / `create-issue-from-issue-number` / `update-issue` / `read-github-issue` / `explore-agent` が参照する。
+Issue・コメント・ドキュメントに現れる外部リンクを読むときの、取得手段の選び方。`create-issue` / `create-issue-from-issue-number` / `update-issue` / `read-github-issue` / `explore-agent` が参照する。
 
 ## 原則: そのサービスの MCP があれば MCP で読む。`WebFetch` は最後の手段
 

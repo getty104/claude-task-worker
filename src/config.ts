@@ -5,7 +5,6 @@ import { getInheritConfigPath, hasCloudFlag, INHERIT_CONFIG_FLAG } from "./dispa
 
 export type WorkerName =
   | "exec-issue"
-  | "answer-issue-questions"
   | "create-issue"
   | "update-issue"
   | "triage-created-issue"
@@ -91,16 +90,6 @@ export const DEFAULT_WORKER_CONFIG: WorkerRuntimeConfig = {
 };
 
 export const WORKER_DEFAULTS: Record<string, WorkerRuntimeConfig> = {
-  "answer-issue-questions": {
-    skill: "/claude-task-worker:answer-issue-questions",
-    model: "opus",
-    advisorModel: "",
-    effort: "medium",
-    pollingIntervalSeconds: 60,
-    cooldownSeconds: 0,
-    maxConcurrentTasks: 1,
-    enabled: true,
-  },
   "create-issue": {
     skill: "/claude-task-worker:create-issue-from-issue-number",
     model: "opus",
