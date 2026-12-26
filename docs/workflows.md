@@ -17,8 +17,8 @@
                                    │ exec-issue
                                    ▼
 [PR]  cc-triage-scope ──triage-pr（yolo のみ）──▶ マージ / 自分で修正して push（次の回で再評価） / cc-resolve-conflict
-      cc-fix-onetime（人が付ける） ──fix-review-point──▶ cc-triage-scope に戻る
-      cc-resolve-conflict ──resolve-conflict──▶ cc-triage-scope に戻る
+      cc-fix-onetime（人が付ける） ──fix-review-point──▶ triage-pr へ戻る（cc-triage-scope が付いている PR のみ）
+      cc-resolve-conflict ──resolve-conflict──▶ triage-pr へ戻る（cc-triage-scope が付いている PR のみ）
 ```
 
 主なラベル:

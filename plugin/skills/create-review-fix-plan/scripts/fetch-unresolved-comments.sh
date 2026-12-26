@@ -27,6 +27,20 @@ fetch_all_review_threads() {
   local temp_dir=$(mktemp -d)
   local page_num=0
 
+  # 会話コメントはスレッドとページ数が違うので別に全ページ取得する（先頭100件だけだと、後から来た
+  # 修正要求や承認待ちを見落としたままマージしうる）。gh のページングには変数名 endCursor が要る。
+  gh api graphql --paginate -f query="
+query(\$endCursor: String) {
+  repository(owner: \"${OWNER}\", name: \"${REPO}\") {
+    pullRequest(number: ${PR_NUMBER}) {
+      comments(first: 100, after: \$endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { author { login } body url createdAt isMinimized }
+      }
+    }
+  }
+}" --jq '.data.repository.pullRequest.comments.nodes[]' > "${temp_dir}/comments.ndjson"
+
   while [ "$has_next_page" = "true" ]; do
     if [ -z "$cursor" ]; then
       gh api graphql -f query="
@@ -47,17 +61,6 @@ query {
               login
             }
           }
-        }
-      }
-      comments(first: 100) {
-        nodes {
-          author {
-            login
-          }
-          body
-          url
-          createdAt
-          isMinimized
         }
       }
       reviewThreads(first: 100) {
@@ -107,17 +110,6 @@ query(\$cursor: String) {
               login
             }
           }
-        }
-      }
-      comments(first: 100) {
-        nodes {
-          author {
-            login
-          }
-          body
-          url
-          createdAt
-          isMinimized
         }
       }
       reviewThreads(first: 100, after: \$cursor) {
@@ -170,7 +162,7 @@ query(\$cursor: String) {
     page_num=$((page_num + 1))
   done
 
-  jq -s '
+  jq -s --slurpfile comments "${temp_dir}/comments.ndjson" '
     .[0].data.repository.pullRequest as $first_pr |
     {
       pr_number: $first_pr.number,
@@ -180,7 +172,7 @@ query(\$cursor: String) {
       author: $first_pr.author.login,
       requested_reviewers: [$first_pr.reviewRequests.nodes[].requestedReviewer.login],
       conversation_comments: [
-        $first_pr.comments.nodes[] |
+        $comments[] |
         {
           author: .author.login,
           body: .body,

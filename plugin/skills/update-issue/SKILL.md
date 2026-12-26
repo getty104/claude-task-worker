@@ -133,6 +133,8 @@ confirmation_items: |  # 人へ渡す項目のみ。0件ならキーごと省略
      - 選択肢: ...
 ```
 
+`## 制約` のようなテンプレート外の見出しが既存の本文にあれば、中身を削らずに最も近いセクション（制約なら `要件`）へ移して渡す。`post-issue-body` はテンプレートの見出しだけで本文を組み直すので、渡さなかった内容は消える
+
 **`sections.依頼内容` は本スキルからは絶対に渡さない**（未指定なら `post-issue-body` が既存bodyの中身を verbatim 再掲する規約）。既存bodyに依頼内容が無ければ追加もしない。コメントで発生した仕様変更は `概要` `要件` `実装プラン` 側で反映する。
 
 Skill tool 呼び出しは `Skill(skill='post-issue-body', args=<上記YAML文字列>)`（必要なら plugin namespace 付きで `claude-task-worker:post-issue-body`）。args は改行を含む複数行文字列としてそのまま渡す。`post-issue-body` の責務範囲は以下のとおりで、本スキルから重複して実行しない。

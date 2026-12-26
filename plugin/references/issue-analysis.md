@@ -4,7 +4,7 @@
 
 ## ベースブランチ（調査のターゲット）
 
-サブIssue（parent を持つIssue）の作業ブランチは `cc-epic-<parent番号>` から派生し、実装PRもそこへ向く。そのため調査の基準はデフォルトブランチではなく、スキルの手順で求めた `BASE_BRANCH` になる（`create-issue` は新規起票なので `BASE_BRANCH` を求めず、デフォルトブランチを基準にする）。
+サブIssue（parent を持つIssue）の作業ブランチは `cc-epic-<parent番号>` から派生し、実装PRもそこへ向く。そのため調査の基準はデフォルトブランチではなく、スキルの手順で求めた `BASE_BRANCH` になる（`create-issue` は新規起票で対象のIssueが無いので、`BASE_BRANCH=$(bash ${CLAUDE_PLUGIN_ROOT}/scripts/gh-compat.sh default-branch)` とする）。
 
 - 今の作業ディレクトリのコードが基準。デフォルトブランチにまだ入っていないことを問題として扱わない
 - Epic PR（`cc-epic-<N>` → デフォルトブランチ）の未マージは Epic フローの正常状態。確認事項・リスク・推奨アクションのどれにも書かない

@@ -142,7 +142,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 きっかけは、description の完了条件と実装プランが CI の出力を前提にしていたIssue（「一時定義を push して CI が PR に投稿する出力から実測値を採る」「CI の出力が差分なしであること」）。クラウド実行ではその値をローカルで得る手段が無く、セッションは push → CI 待ち → 反映を繰り返してワーカーのタスクを張り付かせた。システムプロンプトの「全ステップを完遂してから終了する」が、CI 待ちも省けないステップとして扱わせる。
 
-- **CI の出力に依存する作業も待たずに修正ループへ渡す**。ローカルで得られる情報で最終形を書き、CI との差分は `fix-review-point` が寄せる
+- **CI の出力に依存する作業も待たずに修正ループへ渡す**。ローカルで得られる情報で最終形を書き、CI との差分は `triage-pr` が寄せる
 - **途中段階の PR を残さない**。CI の出力を採るための一時ファイルだけの PR は CI が通ってしまい、`triage-pr` がそのままマージする。値が確定できない箇所は推定値で書き、誤っていれば CI が落ちる側に倒す
 - **Issue を書く側でも防ぐ**。`post-issue-body` の投稿前チェックが、`## 要件` / `## 実装プラン` に CI の結果を完了条件・作業の前提にした記述が無いことを確認する（`create-issue` / `create-issue-from-issue-number` / `update-issue` の3経路すべてが同スキルを通る）
 
@@ -504,7 +504,7 @@ claude.ai はクラウドセッションのターン終了後に最終メッセ�
 | `resolve-conflict` | △（コンフリクト判定は `gh-compat.sh pr-mergeable` の REST、PR詳細は `pull_request_read` で取れる。E2E未検証） | `gh pr view --json`（REST / MCP で代替） |
 | `create-ui-design` / `apply-ui-design` | △（`.pen` は直接編集なので CLI・認証は不要。`create-ui-design` のスナップショット描画に Chrome が要り、セットアップスクリプトの `install` が取得する。E2E未検証） | `gh issue view --json` |
 
-かつて `fix-review-point` / `triage-pr` / `check-dependabot` / `resolve-conflict` を ✕ としていたのは、必要な操作（PR詳細取得・`gh pr checks`・`reviewThreads`・`resolveReviewThread`）に MCP 経路が無いという前提だったが、これは現在の実装と合っていない。**全スキル本文が「MCP優先 → `gh` フォールバック」で書き直され、対応表（`plugin/references/github-access.md`）にもこれらの MCP ツールが載っている**ため、判定を △（成立しうるが E2E 未検証）へ引き上げた。UI デザイン系もかつては `pencil` CLI と認証を要するため ✕ だったが、`.pen` を直接編集する方式（`plugin/scripts/pen.mjs`）へ移したため △ にした。
+かつて `fix-review-point` / `triage-pr` / `check-dependabot` / `resolve-conflict` を ✕ としていたのは、必要な操作（PR詳細取得・`gh pr checks`・`reviewThreads`・`resolveReviewThread`）に MCP 経路が無いという前提だったが、これは現在の実装と合っていない。**全スキルがクラウド実行では MCP を先に使い、対応表（`plugin/references/github-access.md`）にもこれらの MCP ツールが載っている**ため、判定を △（成立しうるが E2E 未検証）へ引き上げた。UI デザイン系もかつては `pencil` CLI と認証を要するため ✕ だったが、`.pen` を直接編集する方式（`plugin/scripts/pen.mjs`）へ移したため △ にした。
 
 #### ヘルパースクリプトは「`gh` 経路」なので、失敗したら MCP へ切り替える
 
@@ -712,7 +712,7 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 対象リポジトリの `.claude/requirements/` に、過去のIssueで確定した**仕様・要件レベルの判断ロジック**を要件タイプ別のマークダウンとして集約する仕組み。ワーカーは介在せず、スキル同士の読み書き契約だけで成立する。
 
 - **書き手**: `update-requirement-rules`（`update-requirement-rules` ワーカーから24時間おきに自動起動。手動起動も可）。引数の期間（既定7日）で `cc-triage-scope` / `cc-pr-created` ラベル付きIssueの description とコメントを収集し（`scripts/fetch-recent-requirement-issues.sh`）、複数Issueで反復している判断をルール化して `.claude/requirements/<category>.md` を更新、`commit-push` → `create-pr` でPRを作る（`cc-triage-scope` ラベル + 自分自身をAssignee。`update-coding-guidelines` と同じ経路で、以降のレビュー・マージは `triage-pr` に乗る）
-- **読み手**: `create-issue` / `create-issue-from-issue-number` / `answer-issue-questions`。`README.md`（カテゴリ表）を先に読み、**関係するカテゴリファイルだけ**を読む二段構え（全ファイル読み込みはコンテキストを食うだけで判断材料にならない）
+- **読み手**: `create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions`。`README.md`（カテゴリ表）を先に読み、**関係するカテゴリファイルだけ**を読む二段構え（全ファイル読み込みはコンテキストを食うだけで判断材料にならない）
 - **`CODING_GUIDELINES.md` との棲み分け**: 判定は「そのルールを知っていると **Issue の description（要件・実装プラン・影響範囲）の書き分けが変わるか**」の1問。変わるなら要件ルール、コードを書く段階でしか効かないなら `CODING_GUIDELINES.md`。「責務をどの層に置くか」「エラー時のふるまい」は仕様にも作法にも読めて境界が引けないため、この問いで機械的に倒す（両方に載せると片方だけ更新されて食い違う）
 - **採用基準**: 独立した2件以上のIssueでの反復（**同一Epic配下の兄弟Issue群は何件あっても1件と数える** — 同じ設計議論を相互参照しながら繰り返すため、形式的には簡単に2件を満たしてしまう）／一般方針の明示／ラベル語彙・ワーカー間の契約・設定スキーマなど共有語彙に触れる判断は1件でも採用
 - **確認事項との関係**: ルールが結論を与えている論点は確認事項として起こさない（人が既に決着させた判断の再確認は着手を止めるだけ）。逆に**Issue本文がルールと矛盾する場合は常にIssue本文が勝つ** — ルールは過去の一般解であり、今回の明示的な依頼を上書きしない
@@ -739,7 +739,7 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 
 規定は `references/external-links.md` に置き、4スキルは `references/issue-analysis.md` 経由で読む: **収集 → 結論を左右するものだけに絞る → 種類別の手段（一般URLは `WebFetch`、ライブラリ公式ドキュメントは `check-library`（context7 MCP）、GitHubのURLは `gh` の各 view、Figma は Figma MCP、リンク切れは `WebSearch`）→ 辿るのは1段まで → 使ったURLと要点を「参照情報」／回答の「根拠」に残す → 取得不能なら推測で埋めず理由を明記**。確認事項の取捨選択にも「リンク先を読めば一意に決まる論点は外す」を入れてある。
 
-`explore-agent` 側にも同じ方針をステップ4.5として置いている。同エージェントの「一切の変更を行わない」原則が読み取り専用の外部参照まで禁じていると読めたため、`WebFetch` / `WebSearch` / context7 は禁止に含まないことを明記した（禁止されるのは投稿・書き込み）。委譲元の3スキルもプロンプトで同方針を伝える。
+`explore-agent` 側にも同じ方針をステップ4.5として置いている。同エージェントの「一切の変更を行わない」原則が読み取り専用の外部参照まで禁じていると読めたため、`WebFetch` / `WebSearch` / context7 は禁止に含まないことを明記した（禁止されるのは投稿・書き込み）。委譲元の4スキルもプロンプトで同方針を伝える。
 
 ### GitHub アクセス（ローカルは `gh` 優先 / クラウドのみ GitHub MCP 優先）
 
