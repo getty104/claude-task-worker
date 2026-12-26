@@ -19,7 +19,7 @@ argument-hint: "[task-description | issue-number]"
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 実行ステップ
 
@@ -84,7 +84,7 @@ gh issue edit "$EPIC_ISSUE_NUMBER" --add-label "cc-epic-issue"
 
 `post-scope-issue-body` のフォーマットは個別TODO用のスコープIssue向け（要件・参照情報・優先度・見積もり規模）であり、Epicサマリには合わないため、親Issueはこのスキル内で直接 `gh issue create` する。
 
-GitHub MCP が使える場合はログインユーザー取得に `get_me` を使う。以下は MCP 利用不可時のフォールバック。
+クラウド実行ではログインユーザー取得に `get_me` を使う。
 
 ```bash
 ME=$(gh api user --jq '.login')

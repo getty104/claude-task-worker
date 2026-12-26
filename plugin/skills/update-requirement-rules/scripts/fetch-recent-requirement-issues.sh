@@ -163,6 +163,8 @@ wait_batch() {
     if ! wait "${PIDS[$i]}"; then
       echo "warning: failed to fetch issue #${PIDS_ISSUE[$i]}" >&2
       FAILED_ISSUES+=("${PIDS_ISSUE[$i]}")
+      # 整形の jq が落ちると空ファイルが残り、取得成功と数えられてしまう
+      rm -f "$TEMP_DIR/issue_${PIDS_ISSUE[$i]}.json"
     fi
   done
   PIDS=()
@@ -189,12 +191,8 @@ FETCHED_FILES=("$TEMP_DIR"/issue_*.json)
 shopt -u nullglob
 
 if [ "${#FETCHED_FILES[@]}" -eq 0 ]; then
-  # 対象Issueはあったが全件取得に失敗したケース。空振りと区別できるよう警告を残す
-  echo "warning: all issue fetches failed; returning empty result" >&2
-  jq -n --arg since "$SINCE_ISO" --arg repo "$OWNER_REPO" --arg out "$OUT_FILE" \
-    '{period_since:$since, repo:$repo, issue_count:0, output_file:$out, issues:[]}' \
-    | tee "$OUT_FILE"
-  exit 0
+  echo "error: all issue fetches failed (not zero results)" >&2
+  exit 1
 fi
 
 # 完全版（本文・コメント入り）を出力先へ書き出す
@@ -222,3 +220,8 @@ jq '
     ]
   }
 ' "$OUT_FILE"
+
+# 一部だけ失敗した場合: 取得できた分は出力済み。欠けていることを終了コードで伝える
+if [ "${#FAILED_ISSUES[@]}" -gt 0 ]; then
+  exit 3
+fi

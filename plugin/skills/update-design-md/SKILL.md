@@ -38,7 +38,7 @@ hooks:
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 実行モードの制約
 
@@ -82,9 +82,11 @@ Issue番号はフェーズ7で `create-pr` に渡す。指定なしの場合はP
 
 ## フェーズ1: デザインPRの収集
 
-GitHub MCP が使える場合は対応表のツール（`list_pull_requests` / `search_pull_requests` / `pull_request_read` 等）で同等の収集を行い、下記「MCP経路の `output_file` 契約」に従って自分で `output_file` を作る。以下のスクリプトは MCP 利用不可時のフォールバックとして使う。
+以下のスクリプトで収集する。クラウド実行の場合と、スクリプトが失敗した場合は、対応表のツール（`list_pull_requests` / `search_pull_requests` / `pull_request_read` 等）で同等の収集を行い、下記「MCP経路の `output_file` 契約」に従って自分で `output_file` を作る。
 
 **スクリプトが認証エラー（401 / 403）で落ちた場合は、同じスクリプトを再試行せず MCP 経路へ切り替える**（スクリプトは中で `gh` を呼ぶ「`gh` 経路」そのもの。クラウドセッションでは `gh api graphql` / `gh pr list` が必ず 403 になる）。**スクリプトの失敗を「対象期間にマージ済みデザインPRなし」に読み替えてはならない。** MCP 経路でも取得できなかった場合に限り、取得失敗とその原因を報告して終了する（`DESIGN.md` は更新しない）。
+
+**終了コード3は一部だけ取得に失敗したことを示す。** 取得できた分は出力されているので、stderr に出た番号だけを MCP で取り直して`output_file` に加える。取り直せなければ取得できた分で続け、欠けた番号を最終報告に書く。それ以外の非0は全体の失敗として扱う。
 
 ```bash
 bash ${CLAUDE_SKILL_DIR}/scripts/fetch-recent-ui-design-prs.sh <フェーズ0で確定した日数>

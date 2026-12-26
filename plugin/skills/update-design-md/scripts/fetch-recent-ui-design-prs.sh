@@ -224,6 +224,8 @@ wait_batch() {
     if ! wait "${PIDS[$i]}"; then
       echo "warning: failed to fetch PR #${PIDS_PR[$i]}" >&2
       FAILED_PRS+=("${PIDS_PR[$i]}")
+      # 整形の jq が落ちると空ファイルが残り、取得成功と数えられてしまう
+      rm -f "$TEMP_DIR/pr_${PIDS_PR[$i]}.json"
     fi
   done
   PIDS=()
@@ -250,10 +252,8 @@ FETCHED_FILES=("$TEMP_DIR"/pr_*.json)
 shopt -u nullglob
 
 if [ "${#FETCHED_FILES[@]}" -eq 0 ]; then
-  # 対象PRはあったが全件取得に失敗したケース。空振りと区別できるよう警告を残す
-  echo "warning: all PR fetches failed; returning empty result" >&2
-  empty_result
-  exit 0
+  echo "error: all PR fetches failed (not zero results)" >&2
+  exit 1
 fi
 
 # 完全版（コメント本文入り）を出力先へ書き出す
@@ -287,3 +287,8 @@ jq '
     ]
   }
 ' "$OUT_FILE"
+
+# 一部だけ失敗した場合: 取得できた分は出力済み。欠けていることを終了コードで伝える
+if [ "${#FAILED_PRS[@]}" -gt 0 ]; then
+  exit 3
+fi

@@ -41,7 +41,6 @@ test("worker entry skills do not pin a model", () => {
   const entrySkills = [
     "exec-issue",
     "fix-review-point",
-    "answer-issue-questions",
     "create-issue-from-issue-number",
     "update-issue",
     "triage-created-issue",

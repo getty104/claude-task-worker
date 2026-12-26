@@ -17,7 +17,7 @@ GitHub PR `$0` の未解決 Review thread を一括で Resolve するスキル�
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（クラウド実行時のみ優先順位が逆転し、その指示は起動プロンプトで渡される）。判定手順は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本スキルだけは、ローカル実行でも GitHub MCP を先に使う。除外する thread ID を指定できるのが MCP 経路だけで、`gh` 側のスクリプトは全件を Resolve するため。それ以外の規定は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` に従う。
 
 Resolve（`resolveReviewThread`）は REST に該当エンドポイントが無いため、`gh` 経路では GraphQL 直叩きになる。クラウドセッション（`claude --cloud`）では GitHub プロキシが GraphQL を 403 で拒否するため、**`gh` フォールバックはクラウド実行では成立しない**。MCP 経路がクラウドで Resolve できる唯一の手段である。
 

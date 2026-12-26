@@ -1,6 +1,6 @@
 ---
 name: update-requirement-rules
-description: 直近N日（デフォルト1日）に更新された `cc-triage-scope` / `cc-pr-created` ラベル付きGitHub Issueのdescriptionとコメントを横断し、繰り返し現れる仕様判断・要件決定のロジックを再利用可能なルールとして抽出して `.claude/requirements/` 配下のタイプ別マークダウンへ集約・統合・圧縮したうえで、commit-push + create-prでPRを作成する（`cc-triage-scope`ラベル + 自分自身をAssignee）。作成したルールは create-issue / create-issue-from-issue-number / answer-issue-questions が仕様作成・判断の材料として読み込む。
+description: 直近N日（デフォルト1日）に更新された `cc-triage-scope` / `cc-pr-created` ラベル付きGitHub Issueのdescriptionとコメントを横断し、繰り返し現れる仕様判断・要件決定のロジックを再利用可能なルールとして抽出して `.claude/requirements/` 配下のタイプ別マークダウンへ集約・統合・圧縮したうえで、commit-push + create-prでPRを作成する（`cc-triage-scope`ラベル + 自分自身をAssignee）。作成したルールは create-issue / create-issue-from-issue-number / update-issue が仕様作成・判断の材料として読み込む。
 disable-model-invocation: true
 argument-hint: "[期間（日数、省略時は1）] [関連Issue番号（任意）]"
 allowed-tools: Bash(gh:*), Bash(git:*), Bash(jq:*), Bash(bash:*), Bash(pwd), Bash(ls:*), Bash(date:*), Bash(wc:*), Bash(mkdir:*), Read, Write, Edit, Glob, Grep, Agent, Skill
@@ -18,7 +18,7 @@ hooks:
 
 ## なぜこれをやるのか
 
-同じ判断が Issue ごとに毎回ゼロから再検討されると、判断がブレて仕様が非一貫になり、確認事項として人へ差し戻されて着手が止まり、過去の決定を掘り起こす調査コストが毎回かかる。判断の結論と条件をルールとして固定すれば、後続の `create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` がそれを前提として読み込み、同じ問いを再び人へ投げずに済む。裏を返すと**ルールが増えすぎたり古びたりすると逆効果**（読み込みコストが上がり、現実と食い違うルールが誤った仕様を生む）なので、「追加」と同じ重みで「統合・削除・圧縮」を行う。
+同じ判断が Issue ごとに毎回ゼロから再検討されると、判断がブレて仕様が非一貫になり、確認事項として人へ差し戻されて着手が止まり、過去の決定を掘り起こす調査コストが毎回かかる。判断の結論と条件をルールとして固定すれば、後続の `create-issue` / `create-issue-from-issue-number` / `update-issue` がそれを前提として読み込み、同じ問いを再び人へ投げずに済む。裏を返すと**ルールが増えすぎたり古びたりすると逆効果**（読み込みコストが上がり、現実と食い違うルールが誤った仕様を生む）なので、「追加」と同じ重みで「統合・削除・圧縮」を行う。
 
 ## このスキルがやること・やらないこと
 
@@ -44,7 +44,7 @@ hooks:
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## 実行モードの制約
 
@@ -70,9 +70,11 @@ Issue番号はフェーズ5で `create-pr` に渡す。指定なしの場合はP
 
 ## フェーズ1: Issueの収集
 
-GitHub MCP が使える場合は下記「MCP経路の `output_file` 契約」に従って同等の収集を行い、`output_file` を自分で作る。以下のスクリプトは MCP 利用不可時のフォールバックとして使う。
+以下のスクリプトで収集する。クラウド実行の場合と、スクリプトが失敗した場合は、下記「MCP経路の `output_file` 契約」に従って同等の収集を行い、`output_file` を自分で作る。
 
 **スクリプトが認証エラー（401 / 403）で落ちた場合は、同じスクリプトを再試行せず MCP 経路へ切り替える**（スクリプトは中で `gh` を呼ぶ「`gh` 経路」そのもの。クラウドセッションでは `gh issue list` / `gh api graphql` が必ず 403 になる）。**スクリプトの失敗を「対象期間に該当Issueなし」に読み替えてはならない。** MCP 経路でも取得できなかった場合に限り、取得失敗とその原因を報告して終了する（ファイルは更新しない）。
+
+**終了コード3は一部だけ取得に失敗したことを示す。** 取得できた分は出力されているので、stderr に出た番号だけを MCP で取り直して`output_file` に加える。取り直せなければ取得できた分で続け、欠けた番号を最終報告に書く。それ以外の非0は全体の失敗として扱う。
 
 ```bash
 bash ${CLAUDE_SKILL_DIR}/scripts/fetch-recent-requirement-issues.sh <フェーズ0で確定した日数>
@@ -251,7 +253,7 @@ Issue の description と確認事項への回答コメントから、**「こ�
 # Requirements
 
 過去のIssueで確定した仕様・要件レベルの判断ロジックをタイプ別に集約したものです。
-`create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` が仕様作成・回答の前提として読み込みます。
+`create-issue` / `create-issue-from-issue-number` / `update-issue` が仕様作成・回答の前提として読み込みます。
 
 ## カテゴリ
 

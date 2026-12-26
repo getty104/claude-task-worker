@@ -24,8 +24,6 @@
 
    固定パス（例: `/tmp/issue-$0-body.md`）は同一Issueへの並行実行で衝突しうるため`mktemp`で一意な一時ファイルを確保する。`view`と`edit`の間の外部更新に備え、`edit`直前に本文を再取得し、(a) 追記予定の参照文言がすでに含まれていないか、(b) このステップ開始時点の内容と一致しているかを検証してから書き戻す：
 
-   > GitHub MCP が使える場合は本文取得に `issue_read`（method: `get`）を使う。以下は MCP 利用不可時のフォールバック。
-
    ```bash
    BODY_FILE="$(mktemp -t issue-$0-body-XXXXXX.md)"
    trap 'rm -f "$BODY_FILE"' EXIT

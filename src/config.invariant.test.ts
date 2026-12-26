@@ -24,7 +24,6 @@ function preset(skill: string, model: string, effort: string, pollingIntervalSec
 }
 
 const EXPECTED_WORKER_DEFAULTS = {
-  "answer-issue-questions": preset("/claude-task-worker:answer-issue-questions", "opus", "medium", 60),
   "create-issue": preset("/claude-task-worker:create-issue-from-issue-number", "opus", "medium", 60),
   "update-issue": preset("/claude-task-worker:update-issue", "opus", "medium", 60),
   "exec-issue": preset("/claude-task-worker:exec-issue", "opus", "medium", 60),
@@ -54,7 +53,6 @@ const EXPECTED_DEFAULT_CONFIG = {
 };
 
 const PRESET_NAMES = [
-  "answer-issue-questions",
   "apply-ui-design",
   "check-dependabot",
   "create-issue",

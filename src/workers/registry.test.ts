@@ -6,15 +6,15 @@ import type * as WorkerDefinitionModule from "./worker-definition";
 const { PRESET_WORKERS } = (await import("./registry")) as typeof RegistryModule;
 const { defineWorker, isWorkerDefinition } = (await import("./worker-definition")) as typeof WorkerDefinitionModule;
 
-test("PRESET_WORKERS has 15 unique names", () => {
+test("PRESET_WORKERS has 14 unique names", () => {
   const names = PRESET_WORKERS.map((e) => e.definition.name);
-  assert.equal(names.length, 15);
-  assert.equal(new Set(names).size, 15);
+  assert.equal(names.length, 14);
+  assert.equal(new Set(names).size, 14);
 });
 
 test("PRESET_WORKERS membership in all / yolo", () => {
-  assert.equal(PRESET_WORKERS.filter((e) => e.inAll).length, 12);
-  assert.equal(PRESET_WORKERS.filter((e) => e.inYolo).length, 15);
+  assert.equal(PRESET_WORKERS.filter((e) => e.inAll).length, 11);
+  assert.equal(PRESET_WORKERS.filter((e) => e.inYolo).length, 14);
   const notInAll = PRESET_WORKERS.filter((e) => !e.inAll).map((e) => e.definition.name);
   assert.deepEqual(notInAll, ["triage-created-issue", "triage-pr", "check-dependabot"]);
 });

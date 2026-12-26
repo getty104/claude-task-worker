@@ -21,13 +21,17 @@ Issue/PR に理由のコメントが残っている。よくある原因:
 
 | 原因 | 対処 |
 |---|---|
-| 確認事項のうち人が決める必要があるものが残った | 回答をコメントし、ラベルを外して `cc-update-issue` を付ける |
+| 元に戻せない操作の可否や、人しか持たない情報の確認が残った | 回答をコメントし、ラベルを外す（`yolo` では自動で description に反映される。`all` では続けて `cc-update-issue` を付ける） |
 | `exec-issue` が終わったのに PR を確認できなかった | PR が作られていればラベルを外して `cc-pr-created` を付ける。無ければラベルを外して `cc-exec-issue` を付け直す |
 | PR の CI がコードでは直せない理由で失敗した（API 上限・シークレット不足など） | 原因を解消してラベルを外す |
 | コンフリクトが自動解消できなかった | 手で解消して push し、ラベルを外す |
 | クラウド実行がタイムアウトした | [5章](./cloud.md#失敗したとき) |
 
 ラベルを外せばワーカーが再び拾う。
+
+## `cc-answer-issue-questions` を付けても動かない
+
+`answer-issue-questions` ワーカーは廃止し、`update-issue` に統合した。代わりに `cc-update-issue` を付ける。`yolo` では、古いラベルが残った分析済みの Issue もトリアージが拾い直す。`all` では付け替えが必要。`claude-task-worker.json` の `workers.answer-issue-questions` は使われないので、設定を引き継ぐなら `workers.update-issue` へ移す。
 
 ## 同じ Issue/PR を何度も処理している
 

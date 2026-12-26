@@ -89,7 +89,7 @@ claude-task-worker all             # Run all workers concurrently
 7. `.claude/worktrees/<worktreeId>` にワーカー自身がworktreeを生成し（`claude --worktree` は locked worktree の残骸問題があるため不使用）、Claude CLI をそのworktreeをcwdとして起動する（`mode: "default"` は `claude -p` の非同期spawn、`mode: "herdr"` は herdr のタスク専用タブでTUI起動。後述の「`mode`（タスクの実行形態）」参照）
 8. 完了時コールバックでラベル・worktree・ローカルブランチをクリーンアップ
 
-サブIssue（`parent` を持つIssue）の worktree は `cc-epic-<parent番号>` から作られる（`issue-worker.ts`）。**分析系スキルもこのベースブランチを「ターゲットブランチ」として明示的に導出する**（`create-issue-from-issue-number` / `update-issue` / `answer-issue-questions` の冒頭ステップ。導出は `exec-issue` と共通の `gh-compat.sh base-branch`（parent → upstream → default の順）で、かつて各スキルが書き写していた bash は書き写しの差で parent 取得失敗時の扱いが3通りに分かれていた。`exec-issue` は `--strict`（取得失敗で中断）、分析系は無指定（倒した値を exit 3 で受けて続行））。worktree 自体は正しく epic ブランチ由来なのに、スキル本文がベースブランチの概念を持たないと、モデルが暗黙にデフォルトブランチをターゲットと見なし、**Epic PR（`cc-epic-<N>` → デフォルトブランチ）が未マージであること**を「マージされていないがどうするか」という本来不要な検討事項・確認事項として description や回答コメントへ書き込む。同ステップでは (1) デフォルトブランチとの差分を論点にしない、(2) Epic PR の未マージは正常状態として確認事項化しない、(3) `gh pr list` の関連PRは `baseRefName == BASE_BRANCH` のものだけを対象にする（Epic PR 自身を除外する）、の3点を規定している。
+サブIssue（`parent` を持つIssue）の worktree は `cc-epic-<parent番号>` から作られる（`issue-worker.ts`）。**分析系スキルもこのベースブランチを「ターゲットブランチ」として明示的に導出する**（`create-issue-from-issue-number` / `update-issue` の冒頭ステップ。導出は `exec-issue` と共通の `gh-compat.sh base-branch`（parent → upstream → default の順）で、かつて各スキルが書き写していた bash は書き写しの差で parent 取得失敗時の扱いが3通りに分かれていた。`exec-issue` は `--strict`（取得失敗で中断）、分析系は無指定（倒した値を exit 3 で受けて続行））。worktree 自体は正しく epic ブランチ由来なのに、スキル本文がベースブランチの概念を持たないと、モデルが暗黙にデフォルトブランチをターゲットと見なし、**Epic PR（`cc-epic-<N>` → デフォルトブランチ）が未マージであること**を「マージされていないがどうするか」という本来不要な検討事項・確認事項として description や回答コメントへ書き込む。同ステップでは (1) デフォルトブランチとの差分を論点にしない、(2) Epic PR の未マージは正常状態として確認事項化しない、(3) `gh pr list` の関連PRは `baseRefName == BASE_BRANCH` のものだけを対象にする（Epic PR 自身を除外する）、の3点を規定している。
 
 ワーカー起動時に前回の異常終了で残った worktree を回収する処理（旧 `removeStaleWorktrees()`）は撤去した。同じ path のプロジェクトを `--project` で並走させると、後から起動したプロセスが他プロセスの作業中 worktree を削除してしまうため（プロセス内の実行中判定は他プロセスのタスクを知らない）。異常終了の残骸は `.claude/worktrees/` に残るので、必要なら手動で `git worktree remove` する。
 
@@ -121,7 +121,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
    あわせて**「スキルの手順の読み方」**節を置く。スキル本文の手順・閾値・テンプレート・ツールの使い分けは各ルールの目的を果たすための既定であり、目的がよりよく果たせる場合や手順が想定しない状況では目的に沿って判断してよい（外れたら何をなぜ変えたかを最終報告に1行）。一方、(1) 中断条件・安全ガード、(2) ラベルの付け外しと Issue/PR への投稿の取り決め、(3) マージ・クローズ・force push などの不可逆な操作の条件、(4) 依頼されたスコープ、の4種類は状況によらず守る。他のワーカーや人がその結果を前提に動いているため。スキル本文のルールが増えるほど、想定外の状況でも字面どおりに動いて成果が落ちる（ベストプラクティスの「理由を添えればモデルは一般化できる」）ため、スキル単位で緩めるのではなくセッション共通の読み方として1箇所に置いている。新しいルールをスキルへ足すときは、この4種類のどれかに当たるのか、既定のやり方なのかを意識し、後者なら理由を添えて書く
 4. **ワーカーレベルの完了検証**（`src/workers/exec-issue.ts` / `epic-issue.ts` の `onCompleted`）: 上記をすり抜けて exit 0 で終了しても、期待成果物を検証できるまでラベル遷移しない最後の砦。exec-issue は「Issue がクローズ済み（変更不要パス）」または「作業ブランチ（worktreeId）を head とする PR か Issue を closing 参照する PR の実在」を確認できた場合のみ `cc-pr-created` を付与し、確認できなければ `cc-need-human-check` を付与して Issue に状況コメントを残す。epic-issue は `cc-epic-<N>` を head とする Epic PR の実在確認後にのみ `cc-pr-created` を付ける。`onCompleted` が `false` を返すと `issue-worker.ts` は完了通知ではなく失敗通知（Slack）を送る。
 
-ワーカー起動スキル15個（`exec-issue` / `fix-review-point` / `answer-issue-questions` / `create-issue-from-issue-number` / `update-issue` / `triage-created-issue` / `triage-pr` / `resolve-pr-conflict` / `check-dependabot` / `create-epic-pr` / `create-ui-design` / `apply-ui-design` / `update-coding-guidelines` / `update-requirement-rules` / `update-design-md`）の本文の「実行モードの制約」セクションには、スキル固有のリスク（どのラベル遷移が壊れるか）のみを記述する（自律実行原則は上記 3 の CLI 注入に一元化されており、スキル本文には複製しない）。
+ワーカー起動スキル14個（`exec-issue` / `fix-review-point` / `create-issue-from-issue-number` / `update-issue` / `triage-created-issue` / `triage-pr` / `resolve-pr-conflict` / `check-dependabot` / `create-epic-pr` / `create-ui-design` / `apply-ui-design` / `update-coding-guidelines` / `update-requirement-rules` / `update-design-md`）の本文の「実行モードの制約」セクションには、スキル固有のリスク（どのラベル遷移が壊れるか）のみを記述する（自律実行原則は上記 3 の CLI 注入に一元化されており、スキル本文には複製しない）。
 
 ### スキル・エージェント本文の書き方（コンテキストエンジニアリング）
 
@@ -131,7 +131,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 - **固定するのはガードレールだけ**: 中断条件・ラベル/投稿の取り決め・不可逆操作の条件・スコープ（システムプロンプトの「スキルの手順の読み方」）。それ以外は理由付きの既定として書く
 - **同じ指示を繰り返さない**: 本文で述べたルールを末尾の「注意事項」で言い直さない。システムプロンプト（自律実行・完遂・サブエージェント検証）と重なる内容もスキルに複製しない。`exec-issue` / `fix-review-point` の注意事項は、本文に無い1〜2項目だけに絞った
 - **プログレッシブディスクロージャ**: 条件付きでしか使わない手順は別ファイルへ出し、本文には「いつ読むか」と、常に効かせるガードレールの1行だけを残す。`exec-issue/ui-design.md`（UIデザインを伴うIssue）・`exec-issue/pr-not-created.md`（PR作成失敗時のコメント）・`fix-review-point/linked-issues.md`（関連Issueの連動クローズ）・`triage-created-issue/carve-out.md`（後続Issue起票）・`triage-created-issue/epic-split.md`（Epic化の手順。判定基準は本文に残す）・`references/e2e-tests.md`（両スキル共通のE2E判定）スキル内のファイルは `${CLAUDE_SKILL_DIR}`、スキル間で共有するものは `${CLAUDE_PLUGIN_ROOT}/references/` に置く
-- **スキル間で同じ手順を書き写さない**: 複数スキルが同じ手順を持つと書き写しの差で挙動がずれる。手順の文章は `references/` へ（外部リンクの取得手段＝`references/external-links.md`、定期ワーカーのPR作成＝`references/scheduled-doc-pr.md`）、決まった計算は `gh-compat.sh` のサブコマンドへ（ベースブランチ導出＝`base-branch`）出し、スキルには「何を対象にし、結果をどこへ残すか」だけを書く
+- **スキル間で同じ手順を書き写さない**: 複数スキルが同じ手順を持つと書き写しの差で挙動がずれる。手順の文章は `references/` へ（分析系3スキルのベースブランチ・調査範囲・要件ルールの読み方＝`references/issue-analysis.md`、人へ渡す確認事項の条件と書式＝`references/human-decision-items.md`、外部リンクの取得手段＝`references/external-links.md`、定期ワーカーのPR作成＝`references/scheduled-doc-pr.md`）、決まった計算は `gh-compat.sh` のサブコマンドへ（ベースブランチ導出＝`base-branch`）出し、スキルには「何を対象にし、結果をどこへ残すか」だけを書く
 - **指示同士を衝突させない・対象プロジェクトを決め打ちしない**: エージェントは任意のリポジトリで動くため、特定の技術スタックや層構造を前提にした規則は、合わないプロジェクトで誤った指示になる。`general-purpose-assistant` の常時TDD（「依頼されていないテストを足さない」と衝突していた）と固定の4層アーキテクチャ、`frontend-implementer` の Tailwind / `globals.css` 前提と「指示が無くてもレスポンシブにする」（「ブレークポイント指定がある場合のみ」と衝突していた）、`requirement-todo-organizer` の `design/` 決め打ち（既定は `designs/`）は、「完了条件にテストがあれば先に書く」「周囲のコードに合わせる」へ置き換えた。プリロード済みスキルの規則を本文で言い直さない（`pencil-design-updater` は `edit-pencil-design` の規則の再掲を外し、「1つも省略しない」の指示と理由だけを残した）
 - **エージェントの description に例を書かない**: description は全セッションの Agent ツール一覧に常駐し、`<example>` の会話例は委譲先の選び方を例の形に狭める。「何を担当し、何を担当しないか」を1〜3文で書く
 - **ツールの使い方はツール側に置く**: MCP サーバーが持つインストラクション・ツール説明と同じ内容をシステムプロンプトに重ねない（CodeGraph 節を参照）
@@ -142,7 +142,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 きっかけは、description の完了条件と実装プランが CI の出力を前提にしていたIssue（「一時定義を push して CI が PR に投稿する出力から実測値を採る」「CI の出力が差分なしであること」）。クラウド実行ではその値をローカルで得る手段が無く、セッションは push → CI 待ち → 反映を繰り返してワーカーのタスクを張り付かせた。システムプロンプトの「全ステップを完遂してから終了する」が、CI 待ちも省けないステップとして扱わせる。
 
-- **CI の出力に依存する作業も待たずに修正ループへ渡す**。ローカルで得られる情報で最終形を書き、CI との差分は `fix-review-point` が寄せる
+- **CI の出力に依存する作業も待たずに修正ループへ渡す**。ローカルで得られる情報で最終形を書き、CI との差分は `triage-pr` が寄せる
 - **途中段階の PR を残さない**。CI の出力を採るための一時ファイルだけの PR は CI が通ってしまい、`triage-pr` がそのままマージする。値が確定できない箇所は推定値で書き、誤っていれば CI が落ちる側に倒す
 - **Issue を書く側でも防ぐ**。`post-issue-body` の投稿前チェックが、`## 要件` / `## 実装プラン` に CI の結果を完了条件・作業の前提にした記述が無いことを確認する（`create-issue` / `create-issue-from-issue-number` / `update-issue` の3経路すべてが同スキルを通る）
 
@@ -156,7 +156,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 かつては「2ファイル以上・20行超・新規ファイル・探索が必要なら無条件委譲」「直接実装は単一ファイル10行以内など5条件すべてを満たすときだけ」「割れたら委譲」「直接編集が3回に達したら以降すべて委譲」「判定根拠を件ごとに書く自己監査」という3段の判定アルゴリズムを持たせていたが、撤去した。2ファイルに3行ずつの自明な修正まで委譲させられる、3回目以降の小修正がすべて委譲になる、といった形で**閾値が目的（コンテキスト隔離・並列化・専門知識）と無関係な場面でも強制され、速度とコストを落としていた**ため（[プロンプティングのベストプラクティス](https://platform.claude.com/docs/ja/build-with-claude/prompt-engineering/claude-prompting-best-practices)の「サブエージェントのオーケストレーション」も、過剰使用への対処は「正当化される場合とされない場合のガイダンス」であって閾値ではないとしている）。滑り坂ガードは「小さな直接修正を重ねて全体を抱え込んでいると気づいたら残りを委譲へ切り替える」の1行に、自己監査は最終報告の「委譲の内訳」1行に縮めた（委譲の実態を Slack 通知から追える点は維持）。
 
-残しているガードは**委譲の量の制御**（1タスクに1エージェント・**検証目的でサブエージェントを起動しない**）で、Opus 5 が過剰に委譲・過剰に検証する方向へ倒れるのを抑えるもの（同ガイドの「サブエージェントの生成の制御」「タスクのスコープと過剰な検証」）。ファイル編集の `Edit` / `Write` 限定も「基本にする。機械的な一括置換はシェル可、その後 `git diff` で確認」へ緩めた（`git diff` で検証できるため、シェル禁止の根拠だった「差分が検証できない」は成り立たない）。
+残しているガードは**委譲の量の制御**（1タスクに1エージェント・**検証目的でサブエージェントを起動しない**）で、過剰な委譲・過剰な検証を抑えるもの（同ガイドの「サブエージェントの生成の制御」「タスクのスコープと過剰な検証」）。ファイル編集の `Edit` / `Write` 限定も「基本にする。機械的な一括置換はシェル可、その後 `git diff` で確認」へ緩めた（`git diff` で検証できるため、シェル禁止の根拠だった「差分が検証できない」は成り立たない）。
 
 ツール単位の機械的な強制は行っていない。`--disallowedTools` はセッション全体（サブエージェント含む）に効くため `Edit` を落とすと委譲先も動かせず、PreToolUse フックでメイン／サブエージェントを判別できるかは未確認のため。
 
@@ -189,7 +189,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 実測での裏付け: opus の `exec-issue` セッション244件すべてでメインスレッドのモデルが単一だった。同スキルは毎回 `commit-push`（当時 `model: sonnet` / fork 無し）を呼んでいるのに、sonnet のターンが1つも現れない。fork 済みの `create-pr` は別コンテキストなのでそもそも同一セッションに現れない。
 
-効かない宣言を残すと「このスキルは sonnet で動いている」という誤った前提でコスト試算やモデル調整をしてしまうため、`src/skill-frontmatter.test.ts` の「a skill declaring model/effort also declares context: fork」で機械的に固定してある。あわせて**ワーカー起動スキル（15個）には `model:` も `context:` も書かない**ことも同ファイルで固定している（ワーカーのモデルは `claude-task-worker.json` の `workers.<name>.model` が決めるため、スキル側に書くとその設定を上書きしてしまう）。
+効かない宣言を残すと「このスキルは sonnet で動いている」という誤った前提でコスト試算やモデル調整をしてしまうため、`src/skill-frontmatter.test.ts` の「a skill declaring model/effort also declares context: fork」で機械的に固定してある。あわせて**ワーカー起動スキル（14個）には `model:` も `context:` も書かない**ことも同ファイルで固定している（ワーカーのモデルは `claude-task-worker.json` の `workers.<name>.model` が決めるため、スキル側に書くとその設定を上書きしてしまう）。
 
 fork するスキル: `create-pr` / `check-library` / `resolve-pr-comments` / `commit-push` / `resolve-pencil-conflict`。
 
@@ -201,41 +201,41 @@ fork するスキル: `create-pr` / `check-library` / `resolve-pr-comments` / `c
 
 ### Opus 実行スキル/エージェントのプロンプト方針
 
-`WORKER_DEFAULTS`（`src/config.ts`）の **全ワーカー**（`DEFAULT_WORKER_CONFIG` の既定も `opus`）と、`model: opus` のエージェント（`frontend-implementer` / `pencil-design-updater`）・スキル（`resolve-pencil-conflict`）は、[Opus 5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5)と[Opus 5.5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)に合わせて以下を持たせる。Opus 5.5 ガイドは「Opus 5 向けのプロンプトはそのまま妥当な出発点」としているため、Opus 5 向けの調整（冗長化・スコープ拡大・過剰委譲・過剰検証を抑える、**モデルが元からやることを繰り返し指示しない**＝自己修正・再検証の指示を入れない）は維持したまま、5.5 固有の項目（effort・ターンの終え方・着手前の探索）を足している。
+`WORKER_DEFAULTS`（`src/config.ts`）の **全ワーカー**（`DEFAULT_WORKER_CONFIG` の既定も `opus`）と、`model: opus` のエージェント（`frontend-implementer` / `pencil-design-updater`）・スキル（`resolve-pencil-conflict`）は、[Opus 5.6 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6)に合わせる。モデルが元からやること（自己修正・再検証・簡潔な文体）は指示しない。モデルが新しくなったら、追補を足す前に、要らなくなった指示を外せないかを先に見る。
 
-- **effort は `medium`**（opus のワーカー・エージェント・スキルの既定）。Opus 5.5 の既定は `medium` で、Anthropic の実測ではコーディング・ナレッジワーク評価で Opus 5 の `high` と同等以上、かつ少ないステップ・トークンで終わる。同じレベル名でもターンあたりの思考量は Opus 5 より増える（特に `xhigh` / `max`）ため、Opus 5 時代の `high` を持ち越すとターンが長くコストも増えるだけになる。これに合わせて `frontend-implementer` を `high` → `medium`、`pencil-design-updater` を `xhigh` → `high`、`resolve-pencil-conflict` を `high` → `medium` へ1段ずつ下げた。`xhigh` / `max` は品質向上を実測できた作業にだけ使う（同ガイド）。思考量を増やしたい場合はプロンプトで「よく考えて」と書くのではなく `claude-task-worker.json` の `workers.<name>.effort` を上げる（プロンプトの指示より確実、と同ガイド）。`src/config.test.ts` の「every worker defaults to opus with medium effort and no advisor」で固定してある
-- **ターンの終え方**: Opus 5.5 は長いタスクで途中経過を報告するためにツール呼び出しを含まないメッセージでターンを閉じることがある（`end_turn`）。`claude -p` / herdr のタスクタブには続きを促す人がいないため、そこで処理が打ち切られる（同期実行ガードが防ごうとしている「未完のまま exit 0」そのもの）。同ガイドは「避けてほしい早期終了の種類を名指しする」指示に反応が良いとしているため、`OPUS_SYSTEM_PROMPT_ADDENDUM` に4種類（次の一手を告げるだけの要約・続行の確認・自分で決められる選択肢の列挙・区切りが良いからという中間報告）を列挙し、状況メモは次のツール呼び出しと同じメッセージに書いて続けること、ターンを終えてよいのは全ステップ完遂か定義済みの中断条件だけであること、破壊的操作で迷ったら確認を求めて止まるのではなく実行しない側を選んで残りを進めることを規定している。基底プロンプトの「全ステップを完遂してから終了する」の具体化であり、原則の追加ではない
-- **着手前の探索**: Opus 5.5 は素早く着手するため、緩く指定されたタスクでは依頼が明示していない情報源を見ずに動き始めがち。同追補に「変更に入る前に、結論を左右しうる情報源（Issue/PR コメント・関連 Issue/PR・`docs/`・`.claude/requirements/`・`CODING_GUIDELINES.md`・リンク先の仕様）を見てから着手する」の1行を置く（分析系スキルの「外部リンクの参照」節のセッション単位版）
+- **effort は `medium`**（opus のワーカー・スキルの既定。Opus 5.6 の既定でもある）。`xhigh` / `max` は品質向上を実測できた作業にだけ使う。思考量を増やしたい場合はプロンプトで「よく考えて」と書くのではなく `claude-task-worker.json` の `workers.<name>.effort` を上げる。`src/config.test.ts` の「every worker defaults to opus with medium effort and no advisor」で固定してある
+- **ターンの終え方**: ツール呼び出しを含まないメッセージを出すとターンが終わる。`claude -p` / herdr のタスクタブには続きを促す人がいないため、途中報告で終えると処理がそこで打ち切られる（同期実行ガードが防ごうとしている「未完のまま exit 0」）。`OPUS_SYSTEM_PROMPT_ADDENDUM` で、終えてよいのは全ステップの完遂か中断条件に該当したときだけ、途中経過は次のツール呼び出しと同じメッセージに書く、と規定している
+- **他のエージェントの警告は規則ではなく情報**: Opus 5.6 は以前より慎重で、他のエージェントの警告や過去の計画を規則と受け取り、作業を未完で残すことがある。同追補は「確かめて問題が無ければ依頼を最後まで進める」とし、同じ段落で**中断条件・ラベルの取り決め・人の承認を待つ手順（`cc-need-human-check` / `cc-release-ready`）は常に守る**と書く。片方だけを残すと、警告を無視する指示として人のゲートまで緩むため、2文は必ずセットで置く（`src/claude-args.test.ts` で固定）
+- **着手前の探索**: 変更に入る前に結論を左右しうる情報源（Issue/PR コメント・関連 Issue/PR・`docs/`・`.claude/requirements/`・`CODING_GUIDELINES.md`・リンク先の仕様）を見る。Opus 5.6 は必要以上に読み続けることがあるため、「やることが決まったら、それ以上は読まずに着手する」を対で置く
 
 - **スコープの規律**: 依頼された範囲だけを実装/回答/分解し、気づいた別の改善は成果物に混ぜず報告へ1行で挙げる。依頼が誤っていると考える場合も、指摘を1-2行添えたうえで依頼どおりのスコープで完遂する（黙って縮小・拡大・別物への置き換えをしない）。Issue description・TODOリスト・`.pen` は後段の実装スコープそのものになるため、ここが膨らむと実装まで膨らむ
-- **成果物の分量**: Issueコメント・PR body・description・最終報告は「必要な実質だけ」。同じ内容の言い換え・埋め草セクション・該当なしの節を書かない。最終報告は結論（何をしたか／どこで止まったか）から書く。Opus 5 はディスクに書くドキュメントも会話も既定で長いため、明示的な分量指示が必要
+- **成果物の分量**: Issue・PR・レポートには読み手に必要なことだけを書き、最終報告は結論（何をしたか／どこで止まったか）から書く。Opus 5.6 は元から簡潔なので、文体の細かい指示は置かない
 - **委譲の量**: 前節「実装のサブエージェント委譲」のとおり、1タスク1エージェント・検証目的の起動禁止・並列は独立タスクのみ
 - **反復の上限**: ビジュアル一致の詰め（`frontend-implementer` の最大10往復、`pencil-design-updater` の最大5往復／再実行最大3回）に上限を設け、残差分は理由付きで報告して完了させる。「完全に一致するまで」だけを指示すると収束しないケースで無限に詰め続ける
 - **サブエージェントは人に質問できない**: `frontend-implementer` / `pencil-design-updater` は自動起動セッションから呼ばれるため、旧文面の「ユーザーに質問する／案内する／確認を求める」を「自力で既定値を選び根拠を報告する」「事実と残課題を報告して終了する」へ置き換えてある（応答するユーザーが常駐しないため、質問して止まると呼び出し元が空の成果を受け取る）
 
-これらのうち「スコープ」「成果物の分量」「委譲の量」「過剰検証の抑止」「ターンの終え方」「着手前の探索」は、スキル/エージェント本文に加えて（または本文には置かず） **`src/claude-args.ts` の `OPUS_SYSTEM_PROMPT_ADDENDUM`（opus 実行時のみ注入）に置いてある**（下記「モデル別システムプロンプト」参照）。スキル本文はそのスキルの局所的な規定であり、セッションを跨いだ挙動やサブエージェントには届かないため。「よく考えてから答える」類の思考指示と、推論過程をそのまま書き出させる指示はどこにも置かない（前者は effort が決めるもので遅くなるだけ、後者は `reasoning_extraction` で拒否されうる。報告に要るのは判断の要約だけ）。
+これらのうち「スコープ」「成果物の分量」「委譲の量」「過剰検証の抑止」「ターンの終え方」「他のエージェントの警告」「着手前の探索」は **`src/claude-args.ts` の `OPUS_SYSTEM_PROMPT_ADDENDUM`（opus 実行時のみ注入）に置いてある**（下記「モデル別システムプロンプト」参照）。スキル本文には、そのスキルに固有の規定だけを書く。「よく考えてから答える」類の思考指示と、推論過程をそのまま書き出させる指示はどこにも置かない（前者は effort が決めるもので遅くなるだけ、後者は拒否されうる。報告に要るのは判断の要約だけ）。
 
 #### モデル別システムプロンプト（`systemPromptFor()`）
 
 `--append-system-prompt-file` で注入する本文は「全モデル共通の基底 ＋ モデル系統別の追補（opus / sonnet）」の2段構成（`src/claude-args.ts`）。
 
 - **`SYSTEM_PROMPT_BASE`**: 従来の `SYSTEM_PROMPT`（自律実行原則・サブエージェント原則・CodeGraph 優先）。全モデルに注入する
-- **`OPUS_SYSTEM_PROMPT_ADDENDUM`**: opus のときだけ基底の末尾に連結する。内容は Opus 5 の既定挙動（冗長化・スコープ拡大・過剰委譲・過剰検証）への逆張り 4 点に、Opus 5.5 向けの「ターンの終え方（4種類の早期終了の名指し）」「着手前の探索」を足した3節構成（前節参照）
-- **`SONNET_SYSTEM_PROMPT_ADDENDUM`**: sonnet のときだけ基底の末尾に連結する。内容は Sonnet 5.5 の `low` / `medium` で出る「途中確認のために止まる」「変更の検証を省く」への対処と、「依頼されていないテスト・ドキュメント・補助ファイルを足す」の名指し禁止の3点（次節参照）。opus 追補とは**方向が逆**で、委譲や検証を抑える文言は入れない
+- **`OPUS_SYSTEM_PROMPT_ADDENDUM`**: opus のときだけ基底の末尾に連結する。範囲と分量・他のエージェントの警告の扱い・委譲の量・ターンの終え方の4段落（前節参照）
+- **`SONNET_SYSTEM_PROMPT_ADDENDUM`**: sonnet のときだけ基底の末尾に連結する。途中で止まらない（迷ったら最も妥当な選択肢を選び、何を選んだかを報告する）・依頼されていないものを足さない・変更を実際に通す検証をする・最終報告に仮定と未検証を書く、の4点（次節参照）。委譲や検証を抑える文言は入れない
 - **`systemPromptFor(model)`**: 上記の組み立て。`isOpusModel(model)` / `isSonnetModel(model)` は `model` を小文字化した**部分一致**で判定する（`claude-task-worker.json` の `workers.<name>.model` はエイリアス `opus` でもフルID `claude-opus-5` でも指定できるため）。opus を先に判定し、どちらでもない値（haiku・未知のID）は基底のみへ倒す。`systemPromptVariant(model)` がファイル名用に `opus` / `sonnet` / `default` を返す
 
-かつては sonnet 側に追補を持たせていなかった（opus 追補が Opus 固有の挙動への逆張りで、sonnet には逆方向の指示が要るため）。Sonnet 5.5 のガイドで逆方向の指示が具体化され、かつ sonnet ワーカーの effort を `medium` へ下げてその症状（途中確認で止まる）が出る条件に入ったため、sonnet 用の追補を足した。
 
 書き出しファイルは `append-system-prompt-<pid>-<variant>.txt`（`variant` は `opus` / `sonnet` / `default`）。**バリアントをファイル名に含めるのは必須**で、共有パスにすると `all` / `--project` 実行で opus と sonnet のワーカーが同一プロセス内で並走した際、後から起動した側の書き込みが先の内容を上書きしてしまう（claude はプロセス起動時にこのファイルを読むため、取り違えた原則が注入される）。
 
 ### Sonnet 実行スキル/エージェントのプロンプト方針
 
-`model: sonnet` のエージェント（`general-purpose-assistant`）と `model: sonnet` の補助スキル（`create-pr` / `commit-push`。いずれも `context: fork` 併記で実際に sonnet で走る）は（ワーカーは全て opus。`claude-task-worker.json` で `workers.<name>.model` を sonnet へ下げた場合も同じ）、[Sonnet 5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5)と[Sonnet 5.5 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5)に合わせて以下を持たせる。opus 側の調整（冗長化・スコープ拡大・過剰委譲の抑制）とは**方向が違う**点に注意（Sonnet は指示をより文字通りに解釈し、低 effort ではスコープを求められた範囲に限定するため、抑制ではなく「基準の具体化」と「必要な深さの確保」が要る）。Sonnet 5.5 ガイドも「Sonnet 5 向けのプロンプトはそのまま妥当な出発点」としているため、Sonnet 5 向けの項目は維持し、5.5 固有の項目（effort・途中確認・検証・スコープ外の追加）を足している。
+`model: sonnet` のエージェント（`general-purpose-assistant`）と `model: sonnet` の補助スキル（`create-pr` / `commit-push`。いずれも `context: fork` 併記で実際に sonnet で走る）は（ワーカーは全て opus。`claude-task-worker.json` で `workers.<name>.model` を sonnet へ下げた場合も同じ）、[Sonnet 5.6 のプロンプティング](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6)に合わせて以下を持たせる。opus 側の調整とは**方向が違う**点に注意（Sonnet は指示をより文字通りに解釈するため、「基準の具体化」と「必要な深さの確保」が要る）。
 
-- **effort**: `commit-push` / `create-pr` は `medium`。`general-purpose-assistant` は定義に effort を持たず呼び出し元が指定する（後述「汎用サブエージェントの effort は呼び出し元が決める」）。ワーカーを sonnet へ下げる場合は Sonnet 5.5 ガイドどおり、仕様が確定したタスクは `medium`、難しい・長いタスクは `high` から始める。Sonnet 5.5 はレベルが再較正されていて Sonnet 5 の同名レベルと思考量が一致しないため、観測に基づかずに `xhigh` / `max` へ上げない
-- **途中確認で止まらせない**: Sonnet 5.5 は `low` / `medium` の長いエージェント的タスクで、計画の確認・自分で答えられる質問・多段タスクの一部を終えた時点での「続けるか」のために止まることがある。無人のワーカー実行ではそこで処理が打ち切られるため、`SONNET_SYSTEM_PROMPT_ADDENDUM` と `general-purpose-assistant` / `lightweight-assistant`（現 haiku。同じ文言が Haiku 5.5 ガイドの早期停止対策でもある）の本文に「完了条件を満たすまで続ける。止まるのは中断条件／差し戻し基準に該当したときだけ」を置く（ガイドの "Keep working until everything the user asked for is done" 相当）
-- **変更の検証を省かせない**: Sonnet 5.5 は `low` で「依存が入っていないからテストを飛ばす」「構文チェックだけで完了にする」ことがある。同追補と両エージェントの品質チェック項目に、ガイドの "Verification on coding tasks" 段落相当（変更を実際に通す検証を実行する・構文チェックや起動に失敗したチェックは数えない・足りないのが宣言済み依存だけならロックファイルで入れる・どの検証も実行できないときだけその旨を報告する）を置く
-- **スコープ外の追加を名指しで禁じる**: Sonnet 5.5 は依頼されていないテスト・ドキュメント・補助ファイルを全 effort で足す（高いほど増える）。指示を文字どおりに読むモデルなので「周辺の改善をしない」では足りず、同追補と両エージェントの本文で種類を名指しする。`create-review-fix-plan`（現在は fork せず呼び出し元 `fix-review-point` のモデル＝opus で走る）には「プランを返して終える（修正・コミット・返信はしない）」を置き、開かれた依頼で作り始める挙動（ガイドの "Open-ended requests"）を塞ぐ
+- **effort**: `commit-push` / `create-pr` は `medium`（Sonnet 5.6 の既定）。`general-purpose-assistant` は定義に effort を持たず呼び出し元が指定する（後述「汎用サブエージェントの effort は呼び出し元が決める」）。足りなければ `high`、次に `xhigh` を試し、`max` は最後にする
+- **途中確認で止まらせない**: 計画の確認や「続けるか」のために止まると、無人のワーカー実行ではそこで処理が打ち切られる。`SONNET_SYSTEM_PROMPT_ADDENDUM` と `general-purpose-assistant` / `lightweight-assistant`（haiku。Haiku 5.5 ガイドの早期停止対策も兼ねる）の本文に「完了条件を満たすまで続ける。止まるのは中断条件／差し戻し基準に該当したときだけ」を置く
+- **変更の検証を省かせない**: 同追補と両エージェントの品質チェック項目に、変更を実際に通す検証を実行する・構文チェックや起動に失敗したチェックは数えない・足りないのが宣言済み依存だけならロックファイルで入れる、を置く。検証していないことは最終報告に書かせる
+- **スコープ外の追加を名指しで禁じる**: 指示を文字どおりに読むモデルなので「周辺の改善をしない」では足りず、同追補と両エージェントの本文でテスト・ドキュメント・補助ファイルと種類を名指しする。`create-review-fix-plan`（fork せず呼び出し元 `fix-review-point` のモデル＝opus で走る）には「プランを返して終える（修正・コミット・返信はしない）」を置く
 
 - **定性的な軽重で切らせない**: 「重要な」「軽微な」といった主観語で判定を分けると、Sonnet 5 はその基準に忠実に従って報告・対応を落とす。判定は具体的な基準線で書く。`triage-pr` の二分判定は「不正な動作・テスト失敗・誤解を招く結果・将来の障害につながる設計上の穴を引き起こしうる指摘はすべて対応すべき」「対応不要に落とすのは列挙6項目に具体的に該当する場合のみ」に書き換えてある（旧「非クリティカルパスへの指摘＝対応不要」は、マージゲートである本スキルで取りこぼすと誰も直さないまま PR がマージされるため撤去）
 - **例示リストには判定基準を併記する**: Sonnet 5 は列挙されていないケースへ指示を暗黙に一般化しない。「例であり網羅ではない」だけでは列挙外のシグナルを取りこぼすため、`triage-created-issue` のパターンA（人間確認シグナル・確認事項の個別評価）には**リストの当てはめではなく満たすべき基準**を1行で明記してある
@@ -247,7 +247,7 @@ fork するスキル: `create-pr` / `check-library` / `resolve-pr-comments` / `c
 
 上記のうち `triage-pr` のスキル本文の調整は、**同ワーカーを opus に据え置いた後もそのまま残してある**。「主観語で判定を分けない」「例示リストに判定基準を併記する」はモデルに依らず判定を安定させる書き方であり、`model` を `sonnet` へ下げ直した場合にも効き続ける必要があるため。
 
-effort を上げる場合は `claude-task-worker.json` の `workers.<name>.effort` で指定する。プロンプト側で深く考えさせようとしても効かない（Sonnet 5.5 ガイド: 思考量はプロンプトでは確実に減らせず、effort が主な制御）ため、「よく考えて」類の文言はどこにも置かない。
+effort を上げる場合は `claude-task-worker.json` の `workers.<name>.effort` で指定する。プロンプト側で深く考えさせようとしても効かない（思考量の主な制御は effort）ため、「よく考えて」類の文言はどこにも置かない。
 
 ### Haiku 実行スキル/エージェントの選定
 
@@ -256,14 +256,14 @@ effort を上げる場合は `claude-task-worker.json` の `workers.<name>.effor
 - **fork スキル（`check-library` / `resolve-pr-comments`）の effort は `medium`**（low にしない）。同ガイドは `low` × 長いエージェントプロンプト（Claude Code の system prompt はこれに当たる）で「検索をスキップする・早期停止して差し戻す・チェックを省く」と明記しており、`medium` で早期停止がおよそ半減する。haiku の `medium` でも sonnet の `low` より単価は下がる
 - **`explore-agent` も haiku**。読み取り専用の所在特定で、深さは呼び出し元が effort（調査が複数段に及ぶなら `high`）と徹底度で上げる。取りこぼしは下流で気づけないため、`low` は所在を1か所確かめるだけの呼び出しに限る
 - **haiku へ下げないもの**: `commit-push`（squash・履歴の再構成・force push という破壊的操作の判断を含む）、`create-pr`（PR本文の質がレビューと `triage-pr` の判断材料になる）、`general-purpose-assistant` / `create-review-fix-plan` / ワーカー全般（長いエージェント的タスク、または誤りが下流の手戻りに直結する）。opus の割り当ては前節までの根拠のまま変えていない
-- 早期停止・検証省略の対策文言（ガイドの "Keep working until …" / "When you change code …"）は `lightweight-assistant` の本文に既にある（Sonnet 5.5 対策と同一文言）。`systemPromptFor()` は haiku に追補を足さないが、haiku で走るのはサブエージェント／fork スキルだけで `--append-system-prompt-file` は届かないため影響しない（ワーカーの `model` を haiku にする場合は基底のみになる点に注意）
+- 早期停止・検証省略の対策文言は `lightweight-assistant` の本文に既にある。`systemPromptFor()` は haiku に追補を足さないが、haiku で走るのはサブエージェント／fork スキルだけで `--append-system-prompt-file` は届かないため影響しない（ワーカーの `model` を haiku にする場合は基底のみになる点に注意）
 
 ### 汎用サブエージェントの effort は呼び出し元が決める
 
 `explore-agent` / `general-purpose-assistant` / `lightweight-assistant` は定義（フロントマター）に `effort` を持たず、**呼び出し元が Agent ツールの `effort` パラメータ（Claude Code 2.1.292+）でタスクごとに指定する**。同じエージェントでも「所在を1か所確かめる」と「影響範囲を複数段たどる」では要る思考量が違い、定義に固定値を書くとどちらかに合わない。
 
 - 選び方の基準（エージェント × `low` / `medium` / `high` の表、`xhigh` / `max` を使わないこと、迷ったら1段上）は `plugin/references/agent-effort.md` に集約した
-- 呼び出すスキルは、呼び出し箇所に「そのスキルで何を選ぶか」を1行で書き、表を参照する（`exec-issue` / `fix-review-point` / `create-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions` / `read-github-issue` / `create-review-fix-plan` / `update-requirement-rules` / `update-design-md` / `triage-sentry-issues`）
+- 呼び出すスキルは、呼び出し箇所に「そのスキルで何を選ぶか」を1行で書き、表を参照する（`exec-issue` / `fix-review-point` / `create-issue` / `create-issue-from-issue-number` / `update-issue` / `read-github-issue` / `create-review-fix-plan` / `update-requirement-rules` / `update-design-md` / `triage-sentry-issues`）
 - `src/skill-frontmatter.test.ts` の「generic subagents leave effort to the caller, and every caller says how to pick it」で、3エージェントに `effort` が無いことと、いずれかを名指しするスキルが `references/agent-effort.md` を参照していることを固定してある
 - 指定を忘れた場合の既定（親セッションの effort を継ぐか等）は changelog に記載が無く未確認。そのためルールは「毎回必ず指定する」にしてある
 
@@ -284,7 +284,7 @@ SKILL.md のプリアンブル（`!` インライン実行）のコマンドが�
 1. **`docker compose down --volumes --remove-orphans`**: 実行cwd直下に compose ファイル（`docker-compose.yml` / `docker-compose.yaml` / `compose.yml` / `compose.yaml`）が存在する場合のみ実行。docker未導入・未起動でも無視して継続する。
 2. **worktree配下を作業ディレクトリに持つ残留プロセスへ `SIGTERM`**: 実行cwd（worktree、`.claude/worktrees/<adj-noun-NNNN>` で一意）を cwd に持つプロセスだけを対象にする。切り離されたプロセスも起動時の cwd を保持し、worktree名はこの実行に固有なため、「この実行が起動したプロセス」だけを、ユーザー自身や別実行のプロセスに触れずに特定できる。ただし本フック自身の祖先チェーン（node フック・そのシェル・`claude` プロセスはいずれもworktreeをcwdに持つ）は除外し、自プロセスの巻き添え停止を防ぐ。プロセス列挙は Linux では `/proc/<pid>/cwd`、macOS 等では `lsof` を用いる。
 
-判定ロジック（`selectPidsToKill` / `parseLsofCwds` / `isUnder` / `resolveTargetDir`）は純粋関数として export し、`plugin/scripts/stop-servers.test.mjs` でユニットテストする。対象スキルは同期実行ガードと同じ15スキル（`exec-issue` / `fix-review-point` / `answer-issue-questions` / `create-issue-from-issue-number` / `update-issue` / `triage-created-issue` / `triage-pr` / `resolve-pr-conflict` / `check-dependabot` / `create-epic-pr` / `create-ui-design` / `apply-ui-design` / `update-coding-guidelines` / `update-requirement-rules` / `update-design-md`）。
+判定ロジック（`selectPidsToKill` / `parseLsofCwds` / `isUnder` / `resolveTargetDir`）は純粋関数として export し、`plugin/scripts/stop-servers.test.mjs` でユニットテストする。対象スキルは同期実行ガードと同じ14スキル（`exec-issue` / `fix-review-point` / `create-issue-from-issue-number` / `update-issue` / `triage-created-issue` / `triage-pr` / `resolve-pr-conflict` / `check-dependabot` / `create-epic-pr` / `create-ui-design` / `apply-ui-design` / `update-coding-guidelines` / `update-requirement-rules` / `update-design-md`）。
 
 ### レビュースレッドの Resolve は `Stop` フックに置かない
 
@@ -488,7 +488,7 @@ claude.ai はクラウドセッションのターン終了後に最終メッセ�
 
 前節「GitHub アクセス（ローカルは `gh` 優先 / クラウドのみ GitHub MCP 優先）」のクラウド側の切り替えにより、下表の劣化要因（GraphQL 403）は MCP 経由で回避されうる見込みだった。2026-08-29 の smoke test で実際にクラウド VM 上の GitHub MCP（`mcp__github__*`、55ツール）を確認したところ、`issue_read` / `add_issue_comment` / `issue_write` / `create_pull_request` の4ツールが動作した。一方 `gh … --json`（GraphQL 経由）は引き続き403で、GraphQL ゲート自体は解消していない（MCP はゲートを迂回する別経路であり、ゲートを塞いだわけではない）。`gh api repos/...`（REST）は成功する。動作確認できたのはこの4ツールのみで、`gh pr view --json` / `gh pr checks` / `reviewThreads` / `resolveReviewThread` に相当する MCP 操作は未実測のため、**下表はこの4ツールで代替できる範囲の行のみ見直し、それ以外は従来の判定を据え置いている**。
 
-前提として2点ある。(a) **GitHub App 連携が未設定のリポジトリでは全ワーカーが成立しない**。クラウドセッションはローカル作業ツリーのアップロードでシードされ、VM 側に `git remote` が0件なので push も PR 作成もできない（実測 `docs/cloud-session-launch-flags.md`（削除済み。git 履歴を参照） M-5）。ただし M-5 の実測環境が本当に未連携だったかは #81776（`--ref` の誤判定バグ）により確定していないため、**連携済み環境でも同じになるかは未確認**（同 M-5 の訂正注記を参照）。(b) 連携を設定してリポジトリゲートを解いても **GraphQL ゲートが残る**。GitHub プロキシは操作名単位のアローリストで、`gh issue view --json` / `gh pr view --json` が**フィールドを問わず**403になる。`gh pr list` / `gh pr checks` も同様で、ワーカー起動スキル15個すべてが影響を受ける。**レビュースレッドの解決（`resolveReviewThread`）だけは REST 代替が原理的に存在しない**。
+前提として2点ある。(a) **GitHub App 連携が未設定のリポジトリでは全ワーカーが成立しない**。クラウドセッションはローカル作業ツリーのアップロードでシードされ、VM 側に `git remote` が0件なので push も PR 作成もできない（実測 `docs/cloud-session-launch-flags.md`（削除済み。git 履歴を参照） M-5）。ただし M-5 の実測環境が本当に未連携だったかは #81776（`--ref` の誤判定バグ）により確定していないため、**連携済み環境でも同じになるかは未確認**（同 M-5 の訂正注記を参照）。(b) 連携を設定してリポジトリゲートを解いても **GraphQL ゲートが残る**。GitHub プロキシは操作名単位のアローリストで、`gh issue view --json` / `gh pr view --json` が**フィールドを問わず**403になる。`gh pr list` / `gh pr checks` も同様で、ワーカー起動スキル14個すべてが影響を受ける。**レビュースレッドの解決（`resolveReviewThread`）だけは REST 代替が原理的に存在しない**。
 
 かつてはクラウド VM の `gh` が古く（2.45.0）`--json parent` / `blockedBy` / `subIssuesSummary` / `closingIssuesReferences` が `Unknown JSON field` で失敗するという**プロキシ制限とは独立した交絡**もあったが、2026-08-29 時点で 2.98.0 へ上がりこの交絡は解消した。ただし同バージョンでも `GH_DEBUG=api` 実測のとおりこれらは GraphQL 経由のままで、**403 になる事実は変わらない**（フィールドの有無ではなく転送経路の問題なので、gh を新しくしても解決しない）。
 
@@ -496,7 +496,7 @@ claude.ai はクラウドセッションのターン終了後に最終メッセ�
 |---|---|---|
 | `exec-issue` | ○（2026-08-29 smoke test でE2E成立を実測。GitHub MCP の `issue_read` でIssue本文を読み、`create_pull_request` でPRを作成し、`cc-cloud-done` 経由の完了検知まで通した。小規模タスク1件・9分03秒の実測のみで、`gh pr list --head` に相当するMCP操作は未実測） | （実測により大半の劣化要因を解消。未実測操作のみ残存） |
 | `update-coding-guidelines` / `update-requirement-rules` / `update-design-md` | △（完了検知は実行記録PRで成立。収集スクリプトは 403 で落ちるが、3スキルとも MCP 経路の収集契約を持つため MCP で代替できる。E2E未検証） | 収集スクリプトの `gh api graphql` / `gh (issue\|pr) view --json`（MCP代替を明文化） |
-| `create-issue` / `update-issue` / `answer-issue-questions` / `triage-created-issue` | △（据え置き。`issue_read` / `add_issue_comment` / `issue_write` の動作をMCPプローブで確認し、Issue本文・コメントの読み取りと書き戻しの経路自体は成立するが、これら4ワーカー自身のE2E実行は今回未実施） | `gh issue view --json body,comments,labels`（MCP代替を確認、E2E未検証） |
+| `create-issue` / `update-issue` / `triage-created-issue` | △（据え置き。`issue_read` / `add_issue_comment` / `issue_write` の動作をMCPプローブで確認し、Issue本文・コメントの読み取りと書き戻しの経路自体は成立するが、これら4ワーカー自身のE2E実行は今回未実施） | `gh issue view --json body,comments,labels`（MCP代替を確認、E2E未検証） |
 | `epic-issue`（`create-epic-pr`） | △（据え置き。`issue_read` でのIssue読み取り・`create_pull_request` でのPR作成が動作することをMCPプローブで確認したが、ワーカー自身のE2E実行は未実施） | `gh issue view --json`（MCP代替を確認、E2E未検証） |
 | `fix-review-point` | ○（2026-08-29 smoke test でE2E成立を実測。レビュースレッドの取得・Resolve とも MCP 経路で成立する） | （`get_review_comments` / `resolve_thread` が GraphQL ゲートを迂回） |
 | `triage-pr` | △（判断材料はすべて MCP 経路を持つ（`pull_request_read` の `get` / `get_status` / `get_check_runs` / `get_review_comments`、`mergeable` は `gh-compat.sh pr-mergeable` の REST）。E2E未検証） | `gh pr view --json` / `gh pr checks` / `reviewThreads` / `gh pr list`（いずれも MCP / REST で代替） |
@@ -504,7 +504,7 @@ claude.ai はクラウドセッションのターン終了後に最終メッセ�
 | `resolve-conflict` | △（コンフリクト判定は `gh-compat.sh pr-mergeable` の REST、PR詳細は `pull_request_read` で取れる。E2E未検証） | `gh pr view --json`（REST / MCP で代替） |
 | `create-ui-design` / `apply-ui-design` | △（`.pen` は直接編集なので CLI・認証は不要。`create-ui-design` のスナップショット描画に Chrome が要り、セットアップスクリプトの `install` が取得する。E2E未検証） | `gh issue view --json` |
 
-かつて `fix-review-point` / `triage-pr` / `check-dependabot` / `resolve-conflict` を ✕ としていたのは、必要な操作（PR詳細取得・`gh pr checks`・`reviewThreads`・`resolveReviewThread`）に MCP 経路が無いという前提だったが、これは現在の実装と合っていない。**全スキル本文が「MCP優先 → `gh` フォールバック」で書き直され、対応表（`plugin/references/github-access.md`）にもこれらの MCP ツールが載っている**ため、判定を △（成立しうるが E2E 未検証）へ引き上げた。UI デザイン系もかつては `pencil` CLI と認証を要するため ✕ だったが、`.pen` を直接編集する方式（`plugin/scripts/pen.mjs`）へ移したため △ にした。
+かつて `fix-review-point` / `triage-pr` / `check-dependabot` / `resolve-conflict` を ✕ としていたのは、必要な操作（PR詳細取得・`gh pr checks`・`reviewThreads`・`resolveReviewThread`）に MCP 経路が無いという前提だったが、これは現在の実装と合っていない。**全スキルがクラウド実行では MCP を先に使い、対応表（`plugin/references/github-access.md`）にもこれらの MCP ツールが載っている**ため、判定を △（成立しうるが E2E 未検証）へ引き上げた。UI デザイン系もかつては `pencil` CLI と認証を要するため ✕ だったが、`.pen` を直接編集する方式（`plugin/scripts/pen.mjs`）へ移したため △ にした。
 
 #### ヘルパースクリプトは「`gh` 経路」なので、失敗したら MCP へ切り替える
 
@@ -590,7 +590,7 @@ herdr は `workspace close` の際、**閉じたワークスペースがフォ�
 | exec-issue | `cc-exec-issue` | `cc-in-progress` 除去 |
 | fix-review-point | `cc-fix-onetime` | `cc-in-progress` 除去、`cc-fix-onetime` 除去 |
 | create-issue | `cc-triage-scope`（Open な blockedBy を持たない場合のみ） | Issue クローズ |
-| update-issue | `cc-update-issue` | `@author Updated` コメント投稿 |
+| update-issue | `cc-update-issue` | `cc-in-progress` 除去 |
 | create-ui-design | `cc-create-ui-design` | PR に `cc-ui-design` + `cc-triage-scope`、Issue に `cc-ui-design-pr-created` を付与 |
 | apply-ui-design | `cc-ui-design-pr-created` | Issue に `cc-ui-design-ready` + `cc-exec-issue` を付与 |
 
@@ -647,11 +647,11 @@ PRに `cc-need-human-check` が付いている間は `triage-pr` がポーリン
 1. **`triage-pr` のパターンC**: CI失敗の原因が**このPRの差分をどう変更しても解消しない種類**（APIコスト/使用量の上限超過、クレジット枯渇、外部サービス障害・レート制限、シークレット/権限不足、CIランナー障害）の場合のみ。型チェック・テスト・Lint・ビルドの失敗や、ベースブランチ由来のテスト失敗は**リポジトリ内の変更（コード・`.pen`・リベース）で直せる余地がある**のでパターンA（`triage-pr` 自身が修正して push）へ倒す。デザインPR（`cc-ui-design`）でも基準は同じで、デザインPRであることを理由に修正を回避しない。あわせて2つの制約がある:
    - **一過性の失敗は先に再実行で切り分ける（C-1）**: ネットワーク到達不能・レート制限・イメージ取得失敗・CIキャッシュ破損・同一run内の他ジョブが同じコードで成功しているのに特定ジョブだけ落ちている、といった失敗は再実行で解消しうる。`gh run view <run-id> --json attempt` が `1` の場合に限り `gh run rerun --failed` を1回だけ実行し、ラベルを付けずに「保留（CI再実行）」で終える（結果の評価は次のポーリングに任せる）。`attempt` を見ずに再実行すると、直らない失敗を毎ポーリングで再実行し続けるループになる。クレジット枯渇・シークレット欠落のような恒久的な失敗は再実行せず直接付与する。実運用では GitHub Actions のキャッシュ破損（`TypeError: __turbopack_context__.a is not a function`）で複数PRが恒久停止していた
    - **理由コメントを必ず残す（C-2）**: 付与時は `gh pr comment` で失敗チェック名・失敗内容・差分では直せないと判断した根拠・ラベルを外せば再開する旨を投稿する。同ラベルはPRをポーリング対象から恒久的に外すため、GitHub上に根拠が残らないと「理由なくPRが止まった」ようにしか見えない
-2. **`resolve-conflict` ワーカーの `onCompleted`**: `resolve-pr-conflict` は解消困難（人間の仕様判断が必要・`.pen` の両側の変更が両立しないなど）の場合 `git rebase --abort` して「判定: `aborted`」を報告し**正常終了**する。`pr-worker` はこれを完了とみなして `cc-resolve-conflict` を外し `cc-triage-scope` を戻すため、そのままだと `triage-pr` が同じコンフリクトを再検知してラベルを付け直し、解けないコンフリクトを永久にリトライする（毎周Slack通知＋2セッション分のトークンを焼く）。`onCompleted` は `getPrMergeable()` が **`CONFLICTING` を返した場合**、スキルの報告内容に関わらず `cc-need-human-check` を付けてループを断つ（`shouldFlagUnresolvedConflict()`）。`UNKNOWN`（push 直後など GitHub が再計算中）では付けない。かつては「出力が `aborted` かつ `CONFLICTING`」を条件にしていたが、クラウド実行（`--debug` なし）では output がスキルの報告ではなく定型文になるため `aborted` に一致せず、ガードが一度も効かないまま `triage-pr` ⇄ `resolve-conflict` が数分おきに往復し続けた（実測: 1時間で十数往復）。完了後も `CONFLICTING` なら、報告が `aborted` でも `no-conflict` の誤判定でも push 失敗でも次の `triage-pr` は同じ結果になるため、報告本文は判定に使わない
+2. **`resolve-conflict` ワーカーの `onCompleted`**: `resolve-pr-conflict` は解消困難（正しく動く形にできない・`.pen` の両側の変更が両立しないなど）の場合 `git rebase --abort` して「判定: `aborted`」を報告し**正常終了**する。`pr-worker` はこれを完了とみなして `cc-resolve-conflict` を外し `cc-triage-scope` を戻すため、そのままだと `triage-pr` が同じコンフリクトを再検知してラベルを付け直し、解けないコンフリクトを永久にリトライする（毎周Slack通知＋2セッション分のトークンを焼く）。`onCompleted` は `getPrMergeable()` が **`CONFLICTING` を返した場合**、スキルの報告内容に関わらず `cc-need-human-check` を付けてループを断つ（`shouldFlagUnresolvedConflict()`）。`UNKNOWN`（push 直後など GitHub が再計算中）では付けない。かつては「出力が `aborted` かつ `CONFLICTING`」を条件にしていたが、クラウド実行（`--debug` なし）では output がスキルの報告ではなく定型文になるため `aborted` に一致せず、ガードが一度も効かないまま `triage-pr` ⇄ `resolve-conflict` が数分おきに往復し続けた（実測: 1時間で十数往復）。完了後も `CONFLICTING` なら、報告が `aborted` でも `no-conflict` の誤判定でも push 失敗でも次の `triage-pr` は同じ結果になるため、報告本文は判定に使わない
 
 3. **`fix-review-point` の「修正点がないのにCIが失敗している場合」**: 修正タスクが0件なのにCIが落ちている＝失敗の原因が指摘の外（ベースブランチ由来・時刻依存のテスト等）にある。ラベルを付けずに終えると `triage-pr` が同じPRを数分おきに再評価し続ける（旧フローでは `cc-fix-onetime` の付け直しで両スキルが数十往復した）。同ラベルと理由コメントを付けたうえで、CI修正のIssueを `create-issue` で起票する（同じ失敗を扱う open なIssueがあれば再利用する。ベース由来の失敗は複数PRで同時に起きるため）
 
-4. **`triage-pr` のパターンD（人の判断・操作待ち）**: 基準線は「人が判断・操作しない限り、次回ポーリングでも同じ判定になるか」。PR body の人間ゲート（`terraform apply` 未実施・外部承認待ちなど）、人の承認待ちで止まった CI（`waiting` / `action_required`）、要件・規約から一意に決まらない仕様判断を求めるレビュー、A-0（直近の `## 自動トリアージを停止しました` コメント以降に `## triage-pr による自動修正` のPRコメントが3件以上あるのに対応すべき項目が残る。起点を停止コメントにするのは、人がラベルを外した後に数え直すため）、再実行しても変わらない push の失敗（権限不足・ブランチ保護）が該当する。理由コメントの投稿は C-2 と同じ（コメント投稿の成功後にだけラベルを付ける。先に付けると投稿失敗時に根拠の無い停止が残る）。ラベルなしの「保留」で終えてよいのは時間経過で状態が変わるもの（CI未完了・C-1 の再実行待ち）だけ
+4. **`triage-pr` のパターンD（人の判断・操作待ち）**: 基準線は「人が判断・操作しない限り、次回ポーリングでも同じ判定になるか」。PR body の人間ゲート（`terraform apply` 未実施・外部承認待ちなど）、人の承認待ちで止まった CI（`waiting` / `action_required`）、誤ると元に戻せない修正を求めるレビュー、A-0（直近の `## 自動トリアージを停止しました` コメント以降に `## triage-pr による自動修正` のPRコメントが3件以上あるのに対応すべき項目が残る。起点を停止コメントにするのは、人がラベルを外した後に数え直すため）、再実行しても変わらない push の失敗（権限不足・ブランチ保護）が該当する。理由コメントの投稿は C-2 と同じ（コメント投稿の成功後にだけラベルを付ける。先に付けると投稿失敗時に根拠の無い停止が残る）。ラベルなしの「保留」で終えてよいのは時間経過で状態が変わるもの（CI未完了・C-1 の再実行待ち）だけ
    - かつては「CI失敗以外を根拠に付けない（CI以外の保留はラベルなしの『保留』で終える）」としていたが、人の判断待ちのPRが `cc-triage-scope` を持ったまま毎ポーリング（60秒）再評価され、delegate-review を含む全手順のセッションを焼き続ける無限ループになったため撤回した。人がラベルを外すまで自動処理から外れるのは、人が動くまで状態が変わらない以上むしろ正しい
 
 `.pen` のコンフリクトを `triage-pr` が判別する必要はない（`resolve-pr-conflict` が `git status` で検出して `resolve-pencil-conflict` スキルへ内部委譲するため）。PR側の `cc-need-human-check` を外すと `triage-pr` のポーリングが再開する。
@@ -679,16 +679,19 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 - `apply-ui-design` の `preflight` はデザインPRが `MERGED` のときだけ `proceed`、`OPEN` なら `skip`（マージ待ち）、未マージクローズ・PR不在は `cc-need-human-check` を付与して `skip`。同ラベルは `issue-worker.ts` の共通除外ラベルなので無限リトライしない
 - `exec-issue` は `cc-ui-design-ready` が付いているのに description に `## UIデザイン` セクションが無い状態を検出したら、**デザインなしで実装せず** `cc-need-human-check` に落とす。復旧はデザイン参照を自動で再生成する場合、`cc-need-human-check` と `cc-ui-design-ready` を外して `cc-ui-design-pr-created` を付け直せば `apply-ui-design` が description を再生成する。`cc-need-human-check` を外さずに `cc-ui-design-pr-created` だけ付け直しても、同ラベルは `issue-worker.ts` の共通除外ラベルのため `apply-ui-design` のポーリング候補から外れたままになり再実行されない
 
-### 確認事項の二段エスカレーション（`triage-created-issue` → `answer-issue-questions` → `cc-need-human-check`）
+### 確認事項の扱い（AI が決めて進め、人へ渡すのは例外）
 
-未回答の確認事項をどこで処理するかの契約。`triage-created-issue` は確認事項の調査（コード探索・ドキュメント精査・外部リンク参照）を一切行わないため、**「`gh` で判断できない＝人間判断が必要」ではない**。この同一視をしていたため、実運用では調査すれば決まる項目まで `cc-need-human-check` に落ち、着手が人待ちで止まっていた。
+分析系3スキル（`create-issue` / `create-issue-from-issue-number` / `update-issue`）は、調査で残った論点を**自分で決めて進める**。人への確認は Issue を止め、人が気づくまで進まないため、できるだけ回さない方針にしている。決め方・人へ渡す条件・書式は `plugin/references/human-decision-items.md` の1ファイルに置く。
 
-- **一次トリアージ（`triage-created-issue`）**: 未回答の確認事項があれば内容を問わず `cc-answer-issue-questions` へ委任する（パターンC）。`cc-need-human-check`（パターンA）に落ちるのは、(1) 確認事項とは独立に Issue 全体の扱いが決まらない・人間同士の議論が未決着（経路1）、(2) `answer-issue-questions` が回答を試みてなお解消できなかったと**痕跡で確認できる**場合（経路2）に限る
-- **回答（`answer-issue-questions`）**: コメント最終行だけでなく **description 内の確認事項も回答対象**にする（`## 確認事項` セクション、「確認したいこと」「要確認」「TBD」等。実装プラン中の作業手順は対象外）。回答は常にコメントへ書き、description は編集しない（反映は `update-issue` の責務）
-- **引き渡しマーカー**: 調査を尽くしても事実で決まらない項目だけを、回答コメント末尾の固定セクション `## 人間判断が必要な確認事項（自動回答不能）` に列挙する。**このセクションの有無だけが `cc-need-human-check` の根拠**であり、0件ならセクションごと省略する（空セクション・「該当なし」も人の手を止めるため禁止）。セクション名は文字列一致で検出するため変更不可。判定基準は「実際に調査済み」「Issue本文の確定方針でも決まらない」「選好・優先度・不可逆な選択に依存する」の3条件をすべて満たすこと
-- **範囲の問いは依頼者の文でしか決着させない**: 依頼者の原文が列挙した項目を含めるか・「など」「すべて」等の及ぶ先・対象範囲（画面・データ・状態）は、依頼者が書いた文（起票文・`依頼内容` ブロックの原文・逐語引用・人のコメント）で決まらなければ引き渡しマーカーへ出す。AI のスキル（`create-issue` / `create-issue-from-issue-number` / `update-issue` / explore-agent の再分析）や外部の起票ジョブが書いた要件・実装プラン・既定案は仮置きで根拠にしない（AI が要約時に狭めた範囲が、依頼者の確認なしに推奨案として確定していたため）。原文が取得できないときも同様。どれを選んでも依頼者の範囲を満たす実装手段の問いは従来どおり推奨案で決着させる
-- **ループ防止**: `update-issue` は同セクションに列挙済みの項目を `confirmation_items` として再掲しない。`triage-created-issue` 側でも、実質同一の問いが再掲されていたら「未回答の新規項目」ではなく引き渡し済み（経路2の対象）として扱う。両側に置いているのは、回答不能 → 確認事項として再掲 → 再委任の往復を片側の実装漏れで作らないため
-- 委任 → `cc-update-issue` → `update-issue` → 再トリアージ、で往復は1回で決着する
+- **人へ渡すのは2つだけ**: 誤ると PR を戻しても元に戻せないもの（依頼者の指示も、戻せる形で進める手段も無い場合）と、人しか持たない情報が無いと依頼の中心部分を実装できないもの。確信度の低さ・好み・仕様の細かい分岐は理由にしない
+- **決めた前提は「AIの判断: <理由>」として description に残す**。後から人が見つけて直せるようにするため
+- **範囲は狭めずに読む**: 依頼者の原文が列挙した項目はすべて含め、「など」「すべて」は当てはまるものをすべて含める。かつては AI が要約時に狭めた範囲が依頼者の確認なしに確定していたため、範囲が決まらなければ人へ渡していた。人へ聞かない代わりに、狭める方向の判断を禁じて同じ事故を防ぐ
+- **引き渡しマーカー**: 人へ渡す項目は、固定セクション `## 人間判断が必要な確認事項（自動回答不能）` のコメントに載せる。`triage-created-issue` は、このセクションに未回答の項目があれば `cc-need-human-check` を付ける（パターンA経路2）。見出しは文字列一致で検出するため変更不可。0件ならセクションごと省略する
+- **トリアージが自分の判断で止めるのは、人が着手を待つよう求めているときだけ**（パターンA経路1）。着手かクローズかで迷ったら着手する側に倒す
+- **PR 側も同じ**: `triage-pr` は、仕様の判断が要るだけでは止めない。人間のレビュアーの明示的な変更要求には従い（Issue の要件より後に書かれた人の指示として扱う）、決まらない指摘は後から直しやすいほうを選んで「AIの判断」を記録する
+- **未回答の質問は `update-issue` が答える**: 人がコメントに書いた質問や残った確認事項（パターンC）も、未反映の決定（パターンD）も `cc-update-issue` で渡す。同スキルが調査・`## 回答` の返信・description への反映を1セッションで行う。`## 回答` を返さないとトリアージが未回答とみなし、同じ質問で起動され続ける
+- **`answer-issue-questions` ワーカーは廃止した**: 作成・更新時の調査で論点を決着させるようになり、残る役割が `update-issue` とほぼ重なったため。`create-issue` / `triage-created-issue` の `excludeLabels` からも `cc-answer-issue-questions` を外してあるので、`yolo` では古いラベルが残った Issue もトリアージが拾い直す
+- **ループ防止**: マーカーに載っている問いは載せ直さない。トリアージ側も、内容が同じ問いは表現が違っても引き渡し済みとして扱う
 
 ### 定期ワーカー（`createScheduledWorker`）
 
@@ -710,7 +713,7 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 対象リポジトリの `.claude/requirements/` に、過去のIssueで確定した**仕様・要件レベルの判断ロジック**を要件タイプ別のマークダウンとして集約する仕組み。ワーカーは介在せず、スキル同士の読み書き契約だけで成立する。
 
 - **書き手**: `update-requirement-rules`（`update-requirement-rules` ワーカーから24時間おきに自動起動。手動起動も可）。引数の期間（既定7日）で `cc-triage-scope` / `cc-pr-created` ラベル付きIssueの description とコメントを収集し（`scripts/fetch-recent-requirement-issues.sh`）、複数Issueで反復している判断をルール化して `.claude/requirements/<category>.md` を更新、`commit-push` → `create-pr` でPRを作る（`cc-triage-scope` ラベル + 自分自身をAssignee。`update-coding-guidelines` と同じ経路で、以降のレビュー・マージは `triage-pr` に乗る）
-- **読み手**: `create-issue` / `create-issue-from-issue-number` / `answer-issue-questions`。`README.md`（カテゴリ表）を先に読み、**関係するカテゴリファイルだけ**を読む二段構え（全ファイル読み込みはコンテキストを食うだけで判断材料にならない）
+- **読み手**: `create-issue` / `create-issue-from-issue-number` / `update-issue`。`README.md`（カテゴリ表）を先に読み、**関係するカテゴリファイルだけ**を読む二段構え（全ファイル読み込みはコンテキストを食うだけで判断材料にならない）
 - **`CODING_GUIDELINES.md` との棲み分け**: 判定は「そのルールを知っていると **Issue の description（要件・実装プラン・影響範囲）の書き分けが変わるか**」の1問。変わるなら要件ルール、コードを書く段階でしか効かないなら `CODING_GUIDELINES.md`。「責務をどの層に置くか」「エラー時のふるまい」は仕様にも作法にも読めて境界が引けないため、この問いで機械的に倒す（両方に載せると片方だけ更新されて食い違う）
 - **採用基準**: 独立した2件以上のIssueでの反復（**同一Epic配下の兄弟Issue群は何件あっても1件と数える** — 同じ設計議論を相互参照しながら繰り返すため、形式的には簡単に2件を満たしてしまう）／一般方針の明示／ラベル語彙・ワーカー間の契約・設定スキーマなど共有語彙に触れる判断は1件でも採用
 - **確認事項との関係**: ルールが結論を与えている論点は確認事項として起こさない（人が既に決着させた判断の再確認は着手を止めるだけ）。逆に**Issue本文がルールと矛盾する場合は常にIssue本文が勝つ** — ルールは過去の一般解であり、今回の明示的な依頼を上書きしない
@@ -733,9 +736,9 @@ UI実装Issueについて、実装の前に Pencil（`.pen`）でデザインを
 
 ### 外部リンクの参照（分析系スキルの調査範囲）
 
-`create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` の調査範囲は `gh` とローカルファイルで閉じない。Issue本文・コメント・`docs/`・README・`.claude/requirements/`・コード内コメントに貼られた URL の先（仕様書・API仕様・ライブラリ公式ドキュメント・別リポジトリのIssue/PR・Figma）に答えがある論点を、リンク先を読まずに「不明」「確認事項」へ倒すと、リンク先に書いてある答えを人へ差し戻すことになる（確認事項コメントは `cc-answer-issue-questions` の回答待ちを発生させ、着手が止まる）。
+`create-issue` / `create-issue-from-issue-number` / `update-issue` の調査範囲は `gh` とローカルファイルで閉じない。Issue本文・コメント・`docs/`・README・`.claude/requirements/`・コード内コメントに貼られた URL の先（仕様書・API仕様・ライブラリ公式ドキュメント・別リポジトリのIssue/PR・Figma）に答えがある論点を、リンク先を読まずに「不明」「確認事項」へ倒すと、リンク先に書いてある答えを人へ差し戻すことになる（確認事項コメントは `cc-need-human-check` で人の回答待ちを発生させ、着手が止まる）。
 
-3スキル共通で「外部リンクの参照」節を持ち、規定は同じ: **収集 → 結論を左右するものだけに絞る → 種類別の手段（一般URLは `WebFetch`、ライブラリ公式ドキュメントは `check-library`（context7 MCP）、GitHubのURLは `gh` の各 view、Figma は Figma MCP、リンク切れは `WebSearch`）→ 辿るのは1段まで → 使ったURLと要点を「参照情報」／回答の「根拠」に残す → 取得不能なら推測で埋めず理由を明記**。確認事項の取捨選択にも「リンク先を読めば一意に決まる論点は外す」を入れてある。
+規定は `references/external-links.md` に置き、3スキルは `references/issue-analysis.md` 経由で読む: **収集 → 結論を左右するものだけに絞る → 種類別の手段（一般URLは `WebFetch`、ライブラリ公式ドキュメントは `check-library`（context7 MCP）、GitHubのURLは `gh` の各 view、Figma は Figma MCP、リンク切れは `WebSearch`）→ 辿るのは1段まで → 使ったURLと要点を「参照情報」／回答の「根拠」に残す → 取得不能なら推測で埋めず理由を明記**。確認事項の取捨選択にも「リンク先を読めば一意に決まる論点は外す」を入れてある。
 
 `explore-agent` 側にも同じ方針をステップ4.5として置いている。同エージェントの「一切の変更を行わない」原則が読み取り専用の外部参照まで禁じていると読めたため、`WebFetch` / `WebSearch` / context7 は禁止に含まないことを明記した（禁止されるのは投稿・書き込み）。委譲元の3スキルもプロンプトで同方針を伝える。
 
@@ -761,7 +764,7 @@ Issue Dependencies / sub-issue の POST（`add-blocked-by` / `add-blocking` / `a
 
 `gh pr checkout` は**ワーカー側で解決している**。PR 系ワーカーはクラウドセッション作成時に `--on-branch <PR の head ブランチ>` を渡しており（`pr-worker.ts`）、クラウド VM は最初から PR のブランチ上で作業を始めるので checkout 自体が不要。`buildCloudCheckoutInstruction()`（`src/claude-args.ts`）が PR 系タスクの起動プロンプトへ「`gh pr checkout` を実行しない」ことを明記する（Issue 系は `--ref` でベースブランチだけを指定し、クラウド側が新規作業ブランチを切るため付けない）。スキル本文の `gh pr checkout` はローカル実行用にそのまま残る。
 
-**Issue / PR に直接添付された画像は `gh-compat.sh fetch-attachments` で読む**（分析系スキル `read-github-issue` / `create-issue-from-issue-number` / `update-issue` / `answer-issue-questions`）。`github.com/user-attachments/assets/<id>` はクラウドのプロキシで 403 になる。一方 REST を `Accept: application/vnd.github.full+json` で取ると `body_html` の画像が署名付きの `private-user-images.githubusercontent.com/...?jwt=...` に置き換わり、これは認証なしでクラウドからも取得できる（実測）。署名の有効期限が5分なので、URL を返さずその場でダウンロードして保存先パスを返す形にしてある。1枚の画像は `body_html` に `<a href>` と `<img src>` の2回現れるため重複除去する。description・コメントに貼られた**リンク**（Drive / Figma / 一般URL）はこれとは別に各 MCP / `WebFetch` で読む。
+**Issue / PR に直接添付された画像は `gh-compat.sh fetch-attachments` で読む**（分析系スキル `read-github-issue` / `create-issue-from-issue-number` / `update-issue`）。`github.com/user-attachments/assets/<id>` はクラウドのプロキシで 403 になる。一方 REST を `Accept: application/vnd.github.full+json` で取ると `body_html` の画像が署名付きの `private-user-images.githubusercontent.com/...?jwt=...` に置き換わり、これは認証なしでクラウドからも取得できる（実測）。署名の有効期限が5分なので、URL を返さずその場でダウンロードして保存先パスを返す形にしてある。1枚の画像は `body_html` に `<a href>` と `<img src>` の2回現れるため重複除去する。description・コメントに貼られた**リンク**（Drive / Figma / 一般URL）はこれとは別に各 MCP / `WebFetch` で読む。
 
 なお `gh pr checkout`（ローカル作業ツリーへの checkout）と `gh run` 系（REST 経由でゲートを受けない）は `gh` のまま残る。
 

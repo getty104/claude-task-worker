@@ -5,7 +5,6 @@ import { getInheritConfigPath, hasCloudFlag, INHERIT_CONFIG_FLAG } from "./dispa
 
 export type WorkerName =
   | "exec-issue"
-  | "answer-issue-questions"
   | "create-issue"
   | "update-issue"
   | "triage-created-issue"
@@ -77,10 +76,8 @@ export const DEFAULT_UI_DESIGN_CONFIG: UiDesignConfig = {
 };
 
 // 全ワーカー opus。手戻り率の実測で、Issue 1件あたりの合計は opus の方が安かった。
-// effort は `medium`（Opus 5.5 の既定）。Opus 5.5 は `medium` で Opus 5 の `high` と
-// 同等以上（コーディング・ナレッジワーク評価、Anthropic 実測）かつ同じレベル名でもターンあたりの
-// 思考量が増えるため、Opus 5 時代の `high` をそのまま持ち越すとターンが長くコストも増えるだけになる
-// （https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#calibrate-effort）。
+// effort は `medium`（Opus 5.6 の既定）。上げるのは、品質が上がると実測できたワーカーだけにする
+// （https://platform.claude.com/docs/en/build-with-claude/effort）。
 export const DEFAULT_WORKER_CONFIG: WorkerRuntimeConfig = {
   skill: "",
   model: "opus",
@@ -93,16 +90,6 @@ export const DEFAULT_WORKER_CONFIG: WorkerRuntimeConfig = {
 };
 
 export const WORKER_DEFAULTS: Record<string, WorkerRuntimeConfig> = {
-  "answer-issue-questions": {
-    skill: "/claude-task-worker:answer-issue-questions",
-    model: "opus",
-    advisorModel: "",
-    effort: "medium",
-    pollingIntervalSeconds: 60,
-    cooldownSeconds: 0,
-    maxConcurrentTasks: 1,
-    enabled: true,
-  },
   "create-issue": {
     skill: "/claude-task-worker:create-issue-from-issue-number",
     model: "opus",

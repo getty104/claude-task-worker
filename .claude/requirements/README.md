@@ -1,7 +1,7 @@
 # Requirements
 
 過去のIssueで確定した仕様・要件レベルの判断ロジックをタイプ別に集約したものです。
-`create-issue` / `create-issue-from-issue-number` / `answer-issue-questions` が仕様作成・回答の前提として読み込みます。
+`create-issue` / `create-issue-from-issue-number` / `update-issue` が仕様作成・回答の前提として読み込みます。
 
 ## カテゴリ
 

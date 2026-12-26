@@ -9,15 +9,15 @@
   cc-triage-scope ──create-issue──▶ 実装プランを description に書く + cc-issue-created
         │
         ▼ triage-created-issue（yolo のみ）
-        ├─ 確認事項あり     → cc-answer-issue-questions ──answer-issue-questions──▶ cc-update-issue ──update-issue──▶ 再トリアージ
+        ├─ 未回答の質問・未反映の決定 → cc-update-issue ──update-issue──▶ 質問に答えて description に反映 → 再トリアージ
         ├─ 人の判断が必要   → cc-need-human-check（停止）
         ├─ UI デザインが必要 → cc-create-ui-design（uiDesign.enabled 時のみ）
         └─ 着手可能         → cc-exec-issue
                                    │ exec-issue
                                    ▼
-[PR]  cc-triage-scope ──triage-pr（yolo のみ）──▶ マージ / cc-fix-onetime / cc-resolve-conflict
-                                                     │ fix-review-point / resolve-conflict
-                                                     └──▶ cc-triage-scope に戻る
+[PR]  cc-triage-scope ──triage-pr（yolo のみ）──▶ マージ / 自分で修正して push（次の回で再評価） / cc-resolve-conflict
+      cc-fix-onetime（人が付ける） ──fix-review-point──▶ triage-pr へ戻る（cc-triage-scope が付いている PR のみ）
+      cc-resolve-conflict ──resolve-conflict──▶ triage-pr へ戻る（cc-triage-scope が付いている PR のみ）
 ```
 
 主なラベル:
@@ -26,9 +26,8 @@
 |---|---|---|
 | `cc-triage-scope` | 人 / ワーカー | ワーカーのキューへ入れる（Issue: 分析待ち、PR: トリアージ待ち） |
 | `cc-exec-issue` | 人 / ワーカー | この Issue を実装して PR にする |
-| `cc-update-issue` | 人 | コメントの内容を description に反映し直す |
-| `cc-answer-issue-questions` | 人 / ワーカー | 確認事項にコードベースを調べて回答する |
-| `cc-fix-onetime` | 人 / ワーカー | PR のレビュー指摘・CI 失敗に1回対応する |
+| `cc-update-issue` | 人 / ワーカー | 未回答の質問・確認事項に答え、コメントの内容と合わせて description に反映する |
+| `cc-fix-onetime` | 人 | PR のレビュー指摘・CI 失敗に1回対応する |
 | `cc-resolve-conflict` | 人 / ワーカー | PR のコンフリクトを解消する |
 | `cc-in-progress` | ワーカー | 処理中（手で付けると対象外になる） |
 | `cc-need-human-check` | ワーカー / 人 | 人の確認待ち。付いている間はどのワーカーも触らない。外すと再開する |
@@ -66,6 +65,8 @@ claude-task-worker all --epic 120
 ```
 
 ## 人の確認が必要になったとき
+
+仕様の曖昧な点は、ワーカーが最も妥当な答えを選んで進め、description に「AIの判断」と理由を書き残す。違っていれば、Issue にコメントして `cc-update-issue` を付けるか、PR のレビューで指摘する。人へ確認するのは、誤ると元に戻せない操作、人しか持たない情報が無いと作れないもの、人が着手やマージを待つよう求めているもの、CI やコンフリクトなど自動では解消できないものに限る。
 
 `cc-need-human-check` が付いた Issue/PR には理由のコメントが残る。対応したらラベルを外せばワーカーが再開する。よくある原因と対処は [6. トラブルシューティング](./troubleshooting.md) を参照。
 

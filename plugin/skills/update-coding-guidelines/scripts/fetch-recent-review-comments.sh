@@ -175,6 +175,8 @@ wait_batch() {
     if ! wait "${PIDS[$i]}"; then
       echo "warning: failed to fetch review comments for PR #${PIDS_PR[$i]}" >&2
       FAILED_PRS+=("${PIDS_PR[$i]}")
+      # 整形の jq が落ちると空ファイルが残り、取得成功と数えられてしまう
+      rm -f "$TEMP_DIR/pr_${PIDS_PR[$i]}.json"
     fi
   done
   PIDS=()
@@ -196,6 +198,11 @@ if [ "${#FAILED_PRS[@]}" -gt 0 ]; then
   echo "warning: ${#FAILED_PRS[@]} PR(s) failed to fetch and will be omitted: ${FAILED_PRS[*]}" >&2
 fi
 
+if ! ls "$TEMP_DIR"/pr_*.json >/dev/null 2>&1; then
+  echo "error: all PR fetches failed (not zero results)" >&2
+  exit 1
+fi
+
 jq -s --arg since "$SINCE_ISO" --arg repo "$OWNER_REPO" '
   map(select(
     (.review_comments | length > 0) or (.conversation_comments | length > 0)
@@ -207,3 +214,8 @@ jq -s --arg since "$SINCE_ISO" --arg repo "$OWNER_REPO" '
     prs: $non_empty
   }
 ' "$TEMP_DIR"/pr_*.json
+
+# 一部だけ失敗した場合: 取得できた分は出力済み。欠けていることを終了コードで伝える
+if [ "${#FAILED_PRS[@]}" -gt 0 ]; then
+  exit 3
+fi

@@ -12,7 +12,7 @@ argument-hint: "[run-id | run-url]"
 
 ## GitHub アクセス
 
-本スキルの GitHub 参照/更新は **`gh` コマンドを優先し、`gh` が使えない場合に GitHub MCP へフォールバックする**（本文中の `gh` コマンド例はそのまま第一手段として読む）。**クラウド実行時のみ優先順位が逆転して GitHub MCP が第一手段になる**が、その指示は起動プロンプトで渡されるので、指示が無ければローカル実行として扱う。判定手順・`gh` ↔ MCP の対応表・MCP に代替が無い操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` を参照する。
+本文の `gh` コマンドを第一手段とし、使えなければ GitHub MCP へ切り替える。起動プロンプトにクラウド実行の指示がある場合だけ、MCP を先に使う。切り替えの手順、`gh` と MCP の対応表、MCP を使わない操作は `${CLAUDE_PLUGIN_ROOT}/references/github-access.md` にある。
 
 ## ステップ0: 引数のパース
 
@@ -47,8 +47,6 @@ fi
 
 ## ステップ1: 実行結果の取得
 
-> GitHub MCP が使える場合は `actions_get` を使う。以下は MCP 利用不可時のフォールバック。
-
 ```bash
 gh run view "$RUN_ID" --repo "$REPO" \
   --json databaseId,displayTitle,workflowName,workflowDatabaseId,headBranch,headSha,status,conclusion,createdAt,url,attempt
@@ -63,7 +61,7 @@ run が存在しない（コマンドが失敗する）場合も何もせず報�
 
 ## ステップ2: 失敗原因の調査と特定
 
-> GitHub MCP が使える場合は `actions_get`（ジョブ・ステップ一覧）/ `get_job_logs`（`failed_only: true`、失敗ステップのログ）を使う。以下は MCP 利用不可時のフォールバック。
+> クラウド実行では `actions_get`（ジョブ・ステップ一覧）/ `get_job_logs`（`failed_only: true`、失敗ステップのログ）を使う。
 
 ```bash
 # 失敗したジョブ・ステップの一覧（成功系のskipped/cancelledを誤って拾わないよう、失敗値だけを明示的に指定する）
@@ -90,16 +88,12 @@ gh run view "$RUN_ID" --repo "$REPO" --log-failed
 
 同一ワークフローの直近の実行を確認し、**対象runと同じ `headSha`（同じコード）**で成功しているrunがあるかを見る。別コミットの成功runを「同じコード」と誤認しないよう、`headSha` の一致を必ず確認すること。ワークフローの指定にはステップ1で取得した `workflowDatabaseId`（数値ID）を使う（同名ワークフローが複数存在すると名前では一意に解決できないため）。
 
-> GitHub MCP が使える場合は `actions_list` を使う。以下は MCP 利用不可時のフォールバック。
-
 ```bash
 gh run list --repo "$REPO" --workflow "$WORKFLOW_DATABASE_ID" --all --limit 10 \
   --json databaseId,headSha,conclusion,createdAt
 ```
 
 一過性と判断でき（対象runと同じ `headSha` を持つ成功runが存在する）、かつ対象runがまだ再実行されていない（ステップ1の `attempt` が `1`）場合に限り、**1回だけ**再実行して終了する。
-
-> GitHub MCP が使える場合は `actions_run_trigger` を使う。以下は MCP 利用不可時のフォールバック。
 
 ```bash
 gh run rerun "$RUN_ID" --repo "$REPO" --failed

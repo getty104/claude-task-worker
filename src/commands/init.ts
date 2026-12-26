@@ -35,7 +35,7 @@ import { appendIgnoreEntry, ensureCodegraphGitIgnore, runCodegraphInit } from ".
 // 「まだスコープが決まっていない」状態が彩度の有無だけで見分けられる）。
 // **ΔE だけでは「同じ色に見える」という体感を拾いきれない**。ΔE は明度差も距離に算入するため、
 // 明度の違う同系色（例: 濃い緑と明るい緑）を十分離れていると評価するが、ラベル一覧に並ぶと
-// どちらも「緑」としか読めず見分けられない。実際 cc-answer-issue-questions は当初 H140 の濃い緑
+// どちらも「緑」としか読めず見分けられない。実際、廃止済みの cc-answer-issue-questions は当初 H140 の濃い緑
 // で、cc-in-progress（H118）との ΔE は 32.5 と基準を満たしていたのに、運用では取り違えが起きた
 // （現在の H258 では ΔE 55.2 / 色相差 140°）。そのため共起する有彩色ラベルとの**色相差**も併せて
 // 見る。ただし共起する有彩色ラベルが10色あり色相環はほぼ埋まっているので、どの色を選んでも
@@ -57,7 +57,6 @@ export const LABELS: { name: string; color: string }[] = [
   { name: "cc-pr-created", color: "df0c7c" }, // vivid magenta (H328 S90 L46 / L*49 C*77)
   { name: "cc-issue-created", color: "ffa347" }, // vivid orange (H30 S100 L64 / L*75 C*66)
   { name: "cc-triage-scope", color: "ffffff" }, // white (L*100 C*0)
-  { name: "cc-answer-issue-questions", color: "c5adff" }, // vivid pale violet (H258 S100 L84 / L*75 C*45)
   { name: "cc-exec-issue", color: "74089b" }, // vivid purple (H284 S90 L32 / L*30 C*80)
   { name: "cc-epic-issue", color: "0fffdf" }, // vivid turquoise (H172 S100 L53 / L*90 C*57)
   { name: "cc-create-ui-design", color: "002aff" }, // vivid blue (H230 S100 L50 / L*36 C*123)
