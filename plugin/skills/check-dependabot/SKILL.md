@@ -167,7 +167,7 @@ gh pr checks $ARGUMENTS
 #### パターンA: 修正が必要な場合
 
 1. 該当箇所をマイグレーションガイドに従って修正する
-2. 必要に応じてビルド・Lint・型チェック・テストを実行して修正の妥当性を確認する
+2. `${CLAUDE_PLUGIN_ROOT}/references/verify.md` に従ってテスト・Lint を通し、更新したライブラリを使う機能を実際に動かして確かめる
 3. `commit-push` skillを用いてコミットとpushを行う
 
 #### パターンB: 修正不要の場合

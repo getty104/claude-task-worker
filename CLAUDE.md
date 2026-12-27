@@ -127,14 +127,29 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 [Claude 5 世代のコンテキストエンジニアリング](https://claude.dev/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models/)に合わせ、スキル・エージェント本文は次の方針で書く。ルールを足すほど、想定外の状況でも字面どおりに動き、衝突する指示の解釈にも判断を割かれるため。
 
-- **ルールより原則**: 例外ごとに禁止を並べず、目的を1行で書く。例: コメントは「残さない」ではなく「密度・命名・書き方は周囲のコードに合わせる」（`exec-issue` / `fix-review-point` のブリーフィング、`general-purpose-assistant` / `lightweight-assistant` / `frontend-implementer`）。かつて `commit-push` にあった「コード内の説明コメントは削除する」は、コミット時に必要なコメントまで消しうるため撤去した
+- **ルールより原則**: 例外ごとに禁止を並べず、目的を1行で書く。例: コメントは「残さない」ではなく「密度・命名・書き方は周囲のコードに合わせる」（`general-purpose-assistant` / `lightweight-assistant` / `frontend-implementer`）。かつて `commit-push` にあった「コード内の説明コメントは削除する」は、コミット時に必要なコメントまで消しうるため撤去した
 - **固定するのはガードレールだけ**: 中断条件・ラベル/投稿の取り決め・不可逆操作の条件・スコープ（システムプロンプトの「スキルの手順の読み方」）。それ以外は理由付きの既定として書く
-- **同じ指示を繰り返さない**: 本文で述べたルールを末尾の「注意事項」で言い直さない。システムプロンプト（自律実行・完遂・サブエージェント検証）と重なる内容もスキルに複製しない。`exec-issue` / `fix-review-point` の注意事項は、本文に無い1〜2項目だけに絞った
-- **プログレッシブディスクロージャ**: 条件付きでしか使わない手順は別ファイルへ出し、本文には「いつ読むか」と、常に効かせるガードレールの1行だけを残す。`exec-issue/ui-design.md`（UIデザインを伴うIssue）・`exec-issue/pr-not-created.md`（PR作成失敗時のコメント）・`fix-review-point/linked-issues.md`（関連Issueの連動クローズ）・`triage-created-issue/carve-out.md`（後続Issue起票）・`triage-created-issue/epic-split.md`（Epic化の手順。判定基準は本文に残す）・`references/e2e-tests.md`（両スキル共通のE2E判定）スキル内のファイルは `${CLAUDE_SKILL_DIR}`、スキル間で共有するものは `${CLAUDE_PLUGIN_ROOT}/references/` に置く
-- **スキル間で同じ手順を書き写さない**: 複数スキルが同じ手順を持つと書き写しの差で挙動がずれる。手順の文章は `references/` へ（分析系3スキルのベースブランチ・調査範囲・要件ルールの読み方＝`references/issue-analysis.md`、人へ渡す確認事項の条件と書式＝`references/human-decision-items.md`、外部リンクの取得手段＝`references/external-links.md`、定期ワーカーのPR作成＝`references/scheduled-doc-pr.md`）、決まった計算は `gh-compat.sh` のサブコマンドへ（ベースブランチ導出＝`base-branch`）出し、スキルには「何を対象にし、結果をどこへ残すか」だけを書く
+- **同じ指示を繰り返さない**: 本文で述べたルールを末尾の「注意事項」で言い直さない。システムプロンプト（自律実行・完遂・サブエージェント検証）と重なる内容もスキルに複製しない。
+- **プログレッシブディスクロージャ**: 条件付きでしか使わない手順は別ファイルへ出し、本文には「いつ読むか」と、常に効かせるガードレールの1行だけを残す。`exec-issue/ui-design.md`（UIデザインを伴うIssue）・`exec-issue/pr-not-created.md`（PR作成失敗時のコメント）・`fix-review-point/linked-issues.md`（関連Issueの連動クローズ）・`triage-created-issue/carve-out.md`（後続Issue起票）・`triage-created-issue/epic-split.md`（Epic化の手順。判定基準は本文に残す）。スキル内のファイルは `${CLAUDE_SKILL_DIR}`、スキル間で共有するものは `${CLAUDE_PLUGIN_ROOT}/references/` に置く
+- **スキル間で同じ手順を書き写さない**: 複数スキルが同じ手順を持つと書き写しの差で挙動がずれる。手順の文章は `references/` へ（分析系3スキルのベースブランチ・調査範囲・要件ルールの読み方＝`references/issue-analysis.md`、人へ渡す確認事項の条件と書式＝`references/human-decision-items.md`、外部リンクの取得手段＝`references/external-links.md`、変更を動かして確かめる手順＝`references/verify.md`、実装の分担と渡し方＝`references/implementation.md`、定期ワーカーのPR作成＝`references/scheduled-doc-pr.md`）、決まった計算は `gh-compat.sh` のサブコマンドへ（ベースブランチ導出＝`base-branch`）出し、スキルには「何を対象にし、結果をどこへ残すか」だけを書く
 - **指示同士を衝突させない・対象プロジェクトを決め打ちしない**: エージェントは任意のリポジトリで動くため、特定の技術スタックや層構造を前提にした規則は、合わないプロジェクトで誤った指示になる。`general-purpose-assistant` の常時TDD（「依頼されていないテストを足さない」と衝突していた）と固定の4層アーキテクチャ、`frontend-implementer` の Tailwind / `globals.css` 前提と「指示が無くてもレスポンシブにする」（「ブレークポイント指定がある場合のみ」と衝突していた）、`requirement-todo-organizer` の `design/` 決め打ち（既定は `designs/`）は、「完了条件にテストがあれば先に書く」「周囲のコードに合わせる」へ置き換えた。プリロード済みスキルの規則を本文で言い直さない（`pencil-design-updater` は `edit-pencil-design` の規則の再掲を外し、「1つも省略しない」の指示と理由だけを残した）
+- **欲しい結果を書き、手順は書かない**: 実装・修正のように進め方をモデルが選べる部分は、満たすべき結果・守る範囲・確かめ方だけを書く。`exec-issue` / `fix-review-point` にあったタスクの3分類、サブエージェント選定の表、並列判断、ブリーフィングの固定テンプレート、スキル実行の突き合わせは、この方針で外すか `references/implementation.md` に縮めた。Issue の実装プランも出発点として扱い、要件をよりよく満たす方法があれば変えてよい（変えた点はPR本文に残す）
 - **エージェントの description に例を書かない**: description は全セッションの Agent ツール一覧に常駐し、`<example>` の会話例は委譲先の選び方を例の形に狭める。「何を担当し、何を担当しないか」を1〜3文で書く
 - **ツールの使い方はツール側に置く**: MCP サーバーが持つインストラクション・ツール説明と同じ内容をシステムプロンプトに重ねない（CodeGraph 節を参照）
+
+### 変更を実際に動かして確かめる（`references/verify.md`）
+
+[Claude Code 開発者の実践](https://x.com/bcherny/status/2135821789733499201)で一番効くとされているのが、Claude に自分の仕事を確かめる手段を渡すこと。かつてのスキルはテストと Lint が通れば完了としており、テストが見ていない不具合は CI とレビューの往復まで見つからなかった。
+
+- コードを変えるスキル（`exec-issue` / `fix-review-point` / `triage-pr` / `check-dependabot` / `resolve-pr-conflict` / `solve-github-workflow-problem`）は、push の前に `references/verify.md` に従う
+- **対象リポジトリの `.claude/skills/` にある `verify` 系スキルを最優先で使う**。起動のしかたはプロジェクトごとに違い、プラグイン側では決められないため。無ければ CLI・API・画面・ライブラリの入口から動かす
+- **本番・共有環境のデータは変えない**。応答する人がいない実行なので、接続先を確かめられなければ動かさず、未確認として報告する
+- 結果は「実行したこと → 見えた結果」で残す。`exec-issue` は PR 作成後に本文へ書き足す（`create-pr` は fork で動き、引数は Issue 番号だけなので、確認の結果が届かない）
+- このリポジトリ自身の検証手順は `.claude/skills/verify/SKILL.md`
+
+### 原則文書（`docs/PRODUCT.md` / `docs/DESIGN.md` / `docs/SECURITY.md` / `REVIEW.md`）
+
+対象リポジトリにあれば、分析系スキル（`references/issue-analysis.md`）と `triage-pr` が判断の根拠に使う。脅威モデルが無いと Claude は最悪を想定して保守的になりすぎるため、特に `SECURITY.md` が効く。無くても動き、スキルは作成も編集もしない（人が決める内容のため）。`triage-pr` はベースブランチの版を読む（PRが書き換えた基準で、そのPR自身を判定しないため）。要件とぶつかる場合は Issue の要件が勝つ。
 
 ### `exec-issue` は PR の CI を待たない
 
@@ -148,15 +163,15 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 
 ### 実装のサブエージェント委譲（`exec-issue` / `fix-review-point`）
 
-両スキルはタスクをサブエージェントへ委譲する設計だが、委譲の是非は**モデル世代で逆方向に振れる**。かつては選定基準（フェーズ2）とブリーフィング（フェーズ3）を書くだけでは**メインエージェントが自分で実装してしまう**（委譲のオーバーヘッドを避ける方向に倒れる）ため、`exec-issue` は「フェーズ3の実装タスク本体は規模を問わず全件委譲」という無条件ルールで押し切っていた。Opus 5 は逆に**以前のモデルより積極的に委譲する**（[Opus 5 のプロンプティング](https://platform.claude.com/docs/ja/build-with-claude/prompt-engineering/prompting-claude-opus-5)）ため、全件委譲を強制すると小粒タスクでコストと時間が倍になるだけになる。この無条件ルールは撤去した。
+両スキルはタスクをサブエージェントへ委譲する設計だが、委譲の是非は**モデル世代で逆方向に振れる**。かつては選定基準とブリーフィングを書くだけでは**メインエージェントが自分で実装してしまう**（委譲のオーバーヘッドを避ける方向に倒れる）ため、`exec-issue` は「実装タスク本体は規模を問わず全件委譲」という無条件ルールで押し切っていた。Opus 5 は逆に**以前のモデルより積極的に委譲する**（[Opus 5 のプロンプティング](https://platform.claude.com/docs/ja/build-with-claude/prompt-engineering/prompting-claude-opus-5)）ため、全件委譲を強制すると小粒タスクでコストと時間が倍になるだけになる。この無条件ルールは撤去した。
 
 委譲1回のコストはブリーフィング作成（500〜1500トークン）＋サブエージェント側の再探索（会話履歴を持たないため、対象箇所と経緯を引き直す）で、1ファイル数行の修正では直接編集より一桁高くつく。委譲が本当に効くのは (1) メインのコンテキスト消費を実装ログから隔離できる、(2) 独立タスクを並列化できる、(3) `lightweight-assistant`（haiku）へ単価を落とせる、(4) `frontend-implementer` 等の専門エージェントの前提知識を使える、の4点であり、いずれも小粒タスクでは効かない。
 
-そのため両スキル本文には「実装の委任（判断の指針）」セクションを置き、**委譲のコストと効果を比べて判断させる**。委譲が効く条件（上の4点。`fix-review-point` は加えて「設計・責務分割・安全性の再考を求める指摘はコメント全文で委譲」）と、自分で直した方がよい条件（対象箇所が文脈にあり直し方が定まっている小粒な作業）を理由付きで示すだけで、閾値で機械的に決めさせない。
+そのため `references/implementation.md`（`triage-pr` も使う）に指針を置き、**委譲のコストと効果を比べて判断させる**。委譲が効く条件と、自分で直した方がよい条件（対象箇所が文脈にあり直し方が定まっている小粒な作業）を理由付きで示すだけで、閾値で機械的に決めさせない。
 
 かつては「2ファイル以上・20行超・新規ファイル・探索が必要なら無条件委譲」「直接実装は単一ファイル10行以内など5条件すべてを満たすときだけ」「割れたら委譲」「直接編集が3回に達したら以降すべて委譲」「判定根拠を件ごとに書く自己監査」という3段の判定アルゴリズムを持たせていたが、撤去した。2ファイルに3行ずつの自明な修正まで委譲させられる、3回目以降の小修正がすべて委譲になる、といった形で**閾値が目的（コンテキスト隔離・並列化・専門知識）と無関係な場面でも強制され、速度とコストを落としていた**ため（[プロンプティングのベストプラクティス](https://platform.claude.com/docs/ja/build-with-claude/prompt-engineering/claude-prompting-best-practices)の「サブエージェントのオーケストレーション」も、過剰使用への対処は「正当化される場合とされない場合のガイダンス」であって閾値ではないとしている）。滑り坂ガードは「小さな直接修正を重ねて全体を抱え込んでいると気づいたら残りを委譲へ切り替える」の1行に、自己監査は最終報告の「委譲の内訳」1行に縮めた（委譲の実態を Slack 通知から追える点は維持）。
 
-残しているガードは**委譲の量の制御**（1タスクに1エージェント・**検証目的でサブエージェントを起動しない**）で、過剰な委譲・過剰な検証を抑えるもの（同ガイドの「サブエージェントの生成の制御」「タスクのスコープと過剰な検証」）。ファイル編集の `Edit` / `Write` 限定も「基本にする。機械的な一括置換はシェル可、その後 `git diff` で確認」へ緩めた（`git diff` で検証できるため、シェル禁止の根拠だった「差分が検証できない」は成り立たない）。
+残しているガードは**委譲の量の制御**（1タスクに1エージェント・**検証目的でサブエージェントを起動しない**）で、過剰な委譲・過剰な検証を抑えるもの（同ガイドの「サブエージェントの生成の制御」「タスクのスコープと過剰な検証」）。ファイル編集の手段は指定しない（`git diff` で中身を確かめるため）。
 
 ツール単位の機械的な強制は行っていない。`--disallowedTools` はセッション全体（サブエージェント含む）に効くため `Edit` を落とすと委譲先も動かせず、PreToolUse フックでメイン／サブエージェントを判別できるかは未確認のため。
 
@@ -171,7 +186,7 @@ Open な blockedBy（GitHub Issue Dependencies）を持つIssueの除外は、`l
 - `read-github-issue`: UI変更を含むタスクを「デザインマークアップ」「配線」に分け、各タスクに**種別**（`デザインマークアップ` / `配線` / `通常`）を付けて返す
 - `create-review-fix-plan`: レビュー指摘を同じ基準で分け、種別付きで返す。1つの指摘に両方が含まれる場合は同じコメントURLを両タスクに紐づけて分割する（片側だけ対応してResolveされるのを防ぐ）
 
-分離した2タスクは同一コンポーネントファイルを編集するため**逐次**（マークアップ → 配線）に置く。マークアップ側が数行で収まる場合（表示条件追加・文言差し替え・既存トークンでのスタイル微修正）は分割コストが上回るため分離せず、担当は配線側にする。`exec-issue` / `fix-review-point` は上流が分離していない場合に備え、フェーズ2で同じ基準の分割ルールを持つ。
+分離した2タスクは同一コンポーネントファイルを編集するため**逐次**（マークアップ → 配線）に置く。マークアップ側が数行で収まる場合（表示条件追加・文言差し替え・既存トークンでのスタイル微修正）は分割コストが上回るため分離せず、担当は配線側にする。分離の基準は `references/implementation.md` の1か所に置き、上流の2スキルと実装側の両方が読む。
 
 ### ワーカーのモデル選定（セッションログ実測による）
 
@@ -288,7 +303,7 @@ SKILL.md のプリアンブル（`!` インライン実行）のコマンドが�
 
 ### レビュースレッドの Resolve は `Stop` フックに置かない
 
-レビュースレッドの一括 Resolve は `fix-review-point` のフェーズ6が `resolve-pr-comments` スキルを呼んで行う（`plugin/skills/resolve-pr-comments/SKILL.md`）。**`Stop` フックへ移してはいけない**。同フックはセッションの終わり方に関わらず必ず走るため、フェーズ0の安全ガード（worktree 外・デフォルトブランチ）や実装フェーズの失敗で中断した場合でも、**1件も修正していないのに未解決スレッドが全件 Resolve される**。`triage-pr` は Resolve 済みを「対応済み」とみなすため、指摘が消えたまま PR がマージされる。Resolve は「修正を push し終えた」ことを前提にした操作であり、その前提を判定できるのはスキル本文だけである。
+レビュースレッドの一括 Resolve は `fix-review-point` のフェーズ5が `resolve-pr-comments` スキルを呼んで行う（`plugin/skills/resolve-pr-comments/SKILL.md`）。**`Stop` フックへ移してはいけない**。同フックはセッションの終わり方に関わらず必ず走るため、フェーズ0の安全ガード（worktree 外・デフォルトブランチ）や実装フェーズの失敗で中断した場合でも、**1件も修正していないのに未解決スレッドが全件 Resolve される**。`triage-pr` は Resolve 済みを「対応済み」とみなすため、指摘が消えたまま PR がマージされる。Resolve は「修正を push し終えた」ことを前提にした操作であり、その前提を判定できるのはスキル本文だけである。
 
 Resolve の実体は GitHub MCP の `pull_request_review_write`（method: `resolve_thread`、`threadId` は `pull_request_read` の `get_review_comments` から取得）で、**クラウド実行でも成立する**。`resolveReviewThread` は REST 代替が無く `gh` 経路では GraphQL 直叩きになるため、クラウドセッションのプロキシで 403 になる（`docs/cloud-graphql-proxy-limits.md`（削除済み。git 履歴を参照） B4）が、MCP はそのゲートを迂回する。したがってワーカープロセス側から Resolve スクリプトを実行する必要はない（`src/workers/fix-review-point.ts` の `onCompleted` はコールバックコメント投稿のみで、レビュースレッドには触らない）。`gh` フォールバック（`plugin/scripts/resolve-pr-comments.sh`）はローカル実行向けに残してあり、失敗時は非0で終了して「0件」と区別できるようにしてある。
 
@@ -606,7 +621,7 @@ herdr は `workspace close` の際、**閉じたワークスペースがフォ�
 
 `triage-created-issue` は、確認事項が解消し description が最新になった（パターンD通過後の）Issueのうち、**単独でマージしても壊れない変更単位に2つ以上分けられ、かつ単位間に先行マージの順序がある・独立した機能を跨ぐ・複数の独立した成果物を求めている**ものを Epic 化する（規模の大小だけでは分けない。判定が割れたら分けない）。形は `breakdown-issues` の「既存IssueをEpicに格上げ」と同じで、本Issueに `cc-epic-issue`、サブIssueはラベル無しで作成して直ちに sub-issue として紐付け、順序がある単位どうしだけ blockedBy を貼ってから `cc-triage-scope` を付ける（先に付けると `create-issue` ワーカーが親なし・未ブロックのまま拾う）。再実行時は既存sub-issueをタイトルで照合し、作成・紐付け・blockedBy・ラベルの未完了分だけを行う（親子間には貼らない。親はサブIssueが全て閉じるまで閉じないため）。parent 持ちのIssueは Epic ブランチが1階層前提なので対象外。Epic 化した Issue はトリガーラベル（`cc-issue-created` + `cc-triage-scope`）が残るため、`triage-created-issue` ワーカーの `excludeLabels` に `cc-epic-issue` を入れて再トリアージを止めている。
 
-対応不要の判断は `triage-created-issue`（パターンB）と `exec-issue`（フェーズ1の着手前判定・フェーズ6）の両方にあり、いずれも理由をコメントしてから `gh-compat.sh close-issue <N> not_planned` で閉じる（コメントに失敗したら閉じない）。`exec-issue` の `onCompleted` は Issue が CLOSED なら `cc-pr-created` を付けずに正常完了とする。
+対応不要の判断は `triage-created-issue`（パターンB）と `exec-issue`（フェーズ1の着手前判定・フェーズ4）の両方にあり、いずれも理由をコメントしてから `gh-compat.sh close-issue <N> not_planned` で閉じる（コメントに失敗したら閉じない）。`exec-issue` の `onCompleted` は Issue が CLOSED なら `cc-pr-created` を付けずに正常完了とする。
 
 ### Epic PR のマージゲート（`cc-epic-issue`）
 
@@ -617,9 +632,9 @@ herdr は `workspace close` の際、**閉じたワークスペースがフォ�
 自動レビュー（OpenCodeReview / Gemini / CodeRabbit 等）は PR の差分しか見ておらず、Issue で確定した要件や確認事項への回答を知らない。その指摘へ素直に対応した結果、**Issue の要件・回答と食い違う実装がマージされる**事故が実運用で観測された（マージ済み 77 PR の bot 指摘 259 件のうち、要件との矛盾 19 件・要件外の利用者から見える追加 24 件。1件は検収 NG として再起票に至った）。レビューのコンテキストに要件を入れる経路は無いため、判定側の3スキルで Issue の要件を「正」として突き合わせる。
 
 - **取得**: PR 本文の `Closes` / `Fixes` / `Resolves` / `Refs` `#<N>` から Issue 番号を抽出し、`issue_read`（`get` / `get_comments`。`get_comments` は全ページ取得する。`gh` フォールバックは `gh issue view --json body,comments`）で本文とコメントを読む。正とするのは description の `## 要件` / `## 実装プラン` / `## 影響範囲`、確認事項への回答コメント（`## 回答`。description に反映済みなら description 優先）、人間が書いたコメントのうち確定した要件・方針を明示しているもの（未決着の議論・案・質問は含めない）。Issue が無い・取得失敗は「要件不明」として突き合わせを省略し、従来の基準だけで判定する（エラーで止めない。Issue を持たない PR も存在する）
-- **`triage-pr`**: 要件・回答で確定している挙動を別の挙動へ変える提案、要件に無い利用者から見える挙動の追加を求める提案は「対応不要」（7項目目）。逆に実装が要件を満たしていない点を突く指摘は文面が軽くても「対応すべき」。落とすときは該当する要件・回答の箇所を特定する（印象で落とさない）
+- **`triage-pr`**: 要件・回答で確定している挙動を別の挙動へ変える提案、要件に無い利用者から見える挙動の追加を求める提案は「対応不要」（8項目目）。逆に実装が要件を満たしていない点を突く指摘は文面が軽くても「対応すべき」。落とすときは該当する要件・回答の箇所を特定する（印象で落とさない）
 - **`create-review-fix-plan`**: 同じ基準で矛盾する指摘を修正タスクにせず、返却の `## 要件優先で対応しない指摘` に根拠付きで列挙する。修正方針も要件の範囲内に収める
-- **`fix-review-point`**: 同一覧の指摘は実装せず、フェーズ6の Resolve より先に該当スレッドへ要件・回答の該当箇所を引いて返信する（返信せずに Resolve すると見送った根拠が GitHub 上に残らない）。返信に失敗したスレッドは `resolve-pr-comments` の除外引数で Resolve 対象から外す。差分が無い（見送りだけの）場合はフェーズ5のコミット・push を省いてフェーズ6へ進む。サブエージェントのブリーフィングにも `【Issueの要件（正）】` を渡し、修正履歴に「要件優先で見送り」として残す
+- **`fix-review-point`**: 同一覧の指摘は実装せず、フェーズ5の Resolve より先に該当スレッドへ要件・回答の該当箇所を引いて返信する（返信せずに Resolve すると見送った根拠が GitHub 上に残らない）。返信に失敗したスレッドは `resolve-pr-comments` の除外引数で Resolve 対象から外す。差分が無い（見送りだけの）場合はフェーズ4のコミット・push を省いてフェーズ5へ進む。サブエージェントにも関係する要件を渡し、修正履歴に「要件優先で見送り」として残す
 
 ### サブIssueのクローズはワーカーが担保する（`triage-pr` の `onCompleted`）
 
@@ -636,6 +651,8 @@ herdr は `workspace close` の際、**閉じたワークスペースがフォ�
 `triage-pr` は判定（ステップ2）に加えて、PR差分を OpenCodeReview の delegate モード（`/open-code-review:delegate-review --from origin/<base> --to HEAD --background <Issueの要件>`。OCR はファイル選定とルール解決だけを行い、レビューは本セッションが行う）でレビューし、対応すべき項目（未解決のレビュー指摘・CI失敗・delegate-review の指摘）を**自分で修正 → テスト/Lint → `commit-push` → 要件優先で見送った指摘への返信 → 評価済みスレッドだけを thread ID 指定で Resolve** まで行う（`resolve-pr-comments` は呼び出し時点の未解決スレッドを全件 Resolve するため使わない。修正中に投稿された未評価の指摘まで解決済みになるため）。かつては `cc-fix-onetime` を付けて `fix-review-point` へ引き継いでいたが、同じPRの差分・指摘・要件を2セッションで読み直すことになるため撤去した（`fix-review-point` ワーカーは人が `cc-fix-onetime` を付けた場合のために残っている）。
 
 - **修正を push したセッションではマージしない**。push 後のCIと新しい指摘は未評価なので、`cc-triage-scope` を残したまま次回ポーリングで再評価させる
+- **往復を減らす**: 同じ種類の問題は差分の中をまとめて直す。2回目以降は、変わっていない箇所への新しい指摘を、実際に壊れる条件を示せるものに絞る。修正を3回以上重ねたPRでは、共通の原因を探して設計から直す
+- **既存の問題はPRの責任にしない**: PRの前からあり、悪化も表面化もしていない問題は「対応不要」とし、記録に残して直さない（人間のレビュアーの要求とCI失敗は除く）
 - **ループの上限**: 修正のたびに見出し `## triage-pr による自動修正` のPRコメントを残し、それが10件以上あるのにまだ対応すべき項目があれば `cc-need-human-check` を付けて止める（A-0）。delegate-review は毎回差分全体を見るため、上限が無いと修正 → 新しい指摘 → 修正が収束しないことがある
 - **delegate-review は Issue の要件を知らない**ので、`--background` に要件を渡したうえで、要件と矛盾する修正は戻す（「レビュー指摘の判定は Issue の要件を正とする」と同じ扱い）。デザインPR（`cc-ui-design`）では実行しない
 - `ocr` / プラグインが無い環境では delegate-review を飛ばし、既存の指摘とCIだけで判定する（PRを止めない）

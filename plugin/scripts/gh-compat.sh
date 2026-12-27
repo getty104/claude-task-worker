@@ -374,7 +374,8 @@ cmd_pr_mergeable() {
 cmd_pr_for_branch() {
   local branch="${1:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}" out count
   [ -n "$branch" ] || return 1
-  if out=$(gh api "repos/${OWNER_REPO}/pulls" -f state=open -f "head=${OWNER_REPO%%/*}:${branch}" \
+  # -f を渡すと gh api は既定で POST になるため、GET を明示する
+  if out=$(gh api -X GET "repos/${OWNER_REPO}/pulls" -f state=open -f "head=${OWNER_REPO%%/*}:${branch}" \
     --jq '[.[].number]' 2>/dev/null); then
     count=$(printf '%s' "$out" | jq 'length' 2>/dev/null)
     [ "$count" = "1" ] || return 1

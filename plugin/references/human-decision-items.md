@@ -9,7 +9,7 @@
 次の順に見て、最初に答えが出たものを採る。
 
 1. 依頼者が書いた文（下記）と人のコメント
-2. 要件ルール（`.claude/requirements/`）、`docs/`、関連 Issue/PR の決定
+2. 要件ルール（`.claude/requirements/`）、原則文書（`docs/PRODUCT.md` / `docs/DESIGN.md` / `docs/SECURITY.md`）などの `docs/`、関連 Issue/PR の決定
 3. コードの既存の挙動・パターン。外部仕様は一次情報（`external-links.md`）
 4. どれからも決まらなければ、依頼の目的を満たし、既存の挙動を変える範囲が小さく、後から直しやすい案
 
