@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -79,4 +79,24 @@ test("generic subagents leave effort to the caller, and every caller says how to
       `plugin/skills/${name}: invokes a generic subagent without the effort rule`,
     );
   }
+});
+
+test("every plugin path referenced from a skill or reference exists", () => {
+  // 参照先を移動・改名しても実行時までエラーにならないため、ここで固定する。
+  const root = join(process.cwd(), "plugin");
+  const docs = readdirSync(root, { recursive: true, encoding: "utf-8" })
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => join(root, f));
+  let checked = 0;
+  for (const doc of docs) {
+    const skillDir = join(SKILLS_DIR, relative(SKILLS_DIR, doc).split(sep)[0]);
+    const paths = readFileSync(doc, "utf-8").matchAll(
+      /\$\{(CLAUDE_PLUGIN_ROOT|CLAUDE_SKILL_DIR)\}\/([\w./-]+\.(?:md|sh|mjs))/g,
+    );
+    for (const [, base, path] of paths) {
+      checked++;
+      assert.ok(existsSync(join(base === "CLAUDE_PLUGIN_ROOT" ? root : skillDir, path)), `${doc}: ${path} not found`);
+    }
+  }
+  assert.ok(checked > 0);
 });

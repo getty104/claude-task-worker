@@ -189,6 +189,8 @@ test("pr-for-branch は REST でカレントブランチの Open PR を引く（
     env: { PATH: `${dir}:${process.env.PATH}`, STUB_LOG: log, GH_COMPAT_OWNER_REPO: "acme/widget" },
   });
   assert.equal(out, "31");
+  // -f だけだと gh api は POST になり、実際の API では必ず失敗する
+  assert.match(execFileSync("cat", [log], { encoding: "utf8" }), /-X GET repos\/acme\/widget\/pulls/);
   assert.doesNotMatch(execFileSync("cat", [log], { encoding: "utf8" }), /pr view/);
 });
 
